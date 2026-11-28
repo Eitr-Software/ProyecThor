@@ -5,9 +5,17 @@
             "label": "Compilar (Linux)",
             "type": "shell",
             "command": "cmake -B build-linux -G Ninja && cmake --build build-linux --target ProyecThor",
+            "windows": {
+                "type": "process",
+                "command": "cmd.exe",
+                "args": [
+                    "/d",
+                    "/c",
+                    "${workspaceFolder}\\scripts\\build-win.bat"
+                ]
+            },
             "group": {
-                "kind": "build",
-                "isDefault": true
+                "kind": "build"
             },
             "problemMatcher": ["$gcc"],
             "detail": "Compila ProyecThor nativo en build-linux/ProyecThor"
