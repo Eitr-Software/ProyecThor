@@ -276,17 +276,26 @@ std::string FindFirstExisting(const std::vector<std::string>& candidates) {
 
 std::string SanitizeFilename(const std::string& name) {
     std::string out;
-    for (char c : name) {
-        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' ||
-            c == '"' || c == '<' || c == '>' || c == '|') {
+    for (unsigned char uc : name) {
+        if (uc < 0x20 || uc == '/' || uc == '\\' || uc == ':' || uc == '*' || uc == '?' ||
+            uc == '"' || uc == '<' || uc == '>' || uc == '|') {
             out += '_';
         } else {
-            out += c;
+            out += static_cast<char>(uc);
         }
     }
     while (!out.empty() && out.front() == ' ') out.erase(out.begin());
-    while (!out.empty() && out.back() == ' ')  out.pop_back();
+    while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
     return out.empty() ? "Nueva Cancion" : out;
+}
+
+std::string TruncateUtf8(const std::string& s, size_t maxBytes) {
+    if (s.size() <= maxBytes) return s;
+    size_t i = maxBytes;
+    while (i > 0 && (static_cast<unsigned char>(s[i]) & 0xC0) == 0x80) {
+        --i;
+    }
+    return s.substr(0, i);
 }
 
 } // namespace
@@ -1238,14 +1247,14 @@ void SlintApp::BindCallbacks() {
         while (!safe.empty() && safe.back()  == ' ') safe.pop_back();
         if (safe.empty()) safe = "qr";
 
-        fs::path dir  = ProyecThor::DocumentsPath();
+        fs::path dir  = Utf8ToFsPath(ProyecThor::DocumentsPath());
         std::error_code ec;
         fs::create_directories(dir, ec);
-        fs::path out = dir / (safe + ".png");
+        fs::path out = dir / Utf8ToFsPath(safe + ".png");
         // Evita pisar un archivo existente: añade sufijo incremental.
         int n = 1;
         while (fs::exists(out, ec)) {
-            out = dir / (safe + "_" + std::to_string(++n) + ".png");
+            out = dir / Utf8ToFsPath(safe + "_" + std::to_string(++n) + ".png");
         }
 
         if (SaveQrPng(text, PathToUtf8(out))) {
@@ -3034,9 +3043,24 @@ void SlintApp::SyncTilesState() {
 }
 
 std::string SlintApp::ToUpperUtf8(const std::string& s) {
-    std::string out = s;
-    std::transform(out.begin(), out.end(), out.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) {
+            out.push_back(static_cast<char>(std::toupper(c)));
+        } else if (c == 0xC3 && i + 1 < s.size()) {
+            unsigned char c2 = static_cast<unsigned char>(s[i + 1]);
+            if (c2 >= 0xA0 && c2 <= 0xBE && c2 != 0xB7) {
+                c2 = static_cast<unsigned char>(c2 - 0x20);
+            }
+            out.push_back(static_cast<char>(c));
+            out.push_back(static_cast<char>(c2));
+            ++i;
+        } else {
+            out.push_back(static_cast<char>(c));
+        }
+    }
     return out;
 }
 
@@ -3628,31 +3652,33 @@ void SlintApp::RebuildSlideGridRows() {
 
 // ── Song Editor & Metadata (ImGui songs_meta/*.json compatible) ──────────────
 void SlintApp::ReadSongMeta(const std::string& songPath, std::string& outTitle, std::string& outAuthor) {
-    fs::path p(songPath);
+    fs::path p = Utf8ToFsPath(songPath);
     outTitle  = PathToUtf8(p.stem());
     outAuthor.clear();
 
     // 1. Check ImGui songs_meta/<filename>.json
     std::string fname = PathToUtf8(p.filename());
     for (char& ch : fname) { if (ch == ':') ch = '_'; }
-    fs::path metaPath = fs::path(ProyecThor::GetAssetsPath()) / "songs_meta" / (fname + ".json");
+    fs::path metaPath = Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "songs_meta" / Utf8ToFsPath(fname + ".json");
     std::ifstream mf(metaPath);
     if (mf.is_open()) {
         try {
             nlohmann::json j;
             mf >> j;
-            std::string mt = j.value("title", "");
-            std::string ma = j.value("artistAuthor", "");
-            if (ma.empty()) ma = j.value("author", "");
-            if (ma.empty()) ma = j.value("artist", "");
-            if (!mt.empty()) outTitle  = mt;
-            if (!ma.empty()) outAuthor = ma;
+            if (j.is_object()) {
+                std::string mt = j.value("title", "");
+                std::string ma = j.value("artistAuthor", "");
+                if (ma.empty()) ma = j.value("author", "");
+                if (ma.empty()) ma = j.value("artist", "");
+                if (!mt.empty()) outTitle  = mt;
+                if (!ma.empty()) outAuthor = ma;
+            }
         } catch (...) {}
     }
 
     // 2. Fallback: inline headers in first lines of .txt/.song (e.g. "Autor: ..." / "Titulo: ...")
     if (outAuthor.empty()) {
-        std::ifstream sf(songPath);
+        std::ifstream sf(Utf8ToFsPath(songPath));
         std::string line;
         for (int i = 0; i < 4 && std::getline(sf, line); ++i) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -3694,26 +3720,31 @@ void SlintApp::ReadSongMeta(const std::string& songPath, std::string& outTitle, 
 }
 
 void SlintApp::WriteSongMeta(const std::string& songPath, const std::string& title, const std::string& author) {
-    fs::path p(songPath);
-    std::string fname = PathToUtf8(p.filename());
-    for (char& ch : fname) { if (ch == ':') ch = '_'; }
-    fs::path metaDir = fs::path(ProyecThor::GetAssetsPath()) / "songs_meta";
-    std::error_code ec;
-    fs::create_directories(metaDir, ec);
-    fs::path metaPath = metaDir / (fname + ".json");
+    try {
+        fs::path p = Utf8ToFsPath(songPath);
+        std::string fname = PathToUtf8(p.filename());
+        for (char& ch : fname) { if (ch == ':') ch = '_'; }
+        fs::path metaDir = Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "songs_meta";
+        std::error_code ec;
+        fs::create_directories(metaDir, ec);
+        fs::path metaPath = metaDir / Utf8ToFsPath(fname + ".json");
 
-    nlohmann::json j;
-    {
-        std::ifstream existing(metaPath);
-        if (existing.is_open()) {
-            try { existing >> j; } catch (...) {}
+        nlohmann::json j = nlohmann::json::object();
+        {
+            std::ifstream existing(metaPath);
+            if (existing.is_open()) {
+                try { existing >> j; } catch (...) {}
+            }
         }
-    }
-    j["version"]      = j.value("version", 1);
-    j["title"]        = title;
-    j["artistAuthor"] = author;
-    std::ofstream out(metaPath, std::ios::trunc);
-    if (out.is_open()) out << j.dump(2);
+        if (!j.is_object()) j = nlohmann::json::object();
+        j["version"]      = j.value("version", 1);
+        j["title"]        = title;
+        j["artistAuthor"] = author;
+        std::ofstream out(metaPath, std::ios::trunc);
+        if (out.is_open()) {
+            out << j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+        }
+    } catch (...) {}
 }
 
 void SlintApp::OpenNewSongEditor() {
@@ -3729,7 +3760,7 @@ void SlintApp::OpenEditSongEditor() {
     if (fIdx < 0 || fIdx >= static_cast<int>(m_FilteredIndices.size())) return;
     const auto& entry = m_AllEntries[m_FilteredIndices[fIdx]];
 
-    std::ifstream f(entry.path);
+    std::ifstream f(Utf8ToFsPath(entry.path));
     std::ostringstream ss;
     if (f.is_open()) ss << f.rdbuf();
 
@@ -3742,28 +3773,36 @@ void SlintApp::OpenEditSongEditor() {
 
 void SlintApp::SaveEditedSong(const std::string& title, const std::string& author, const std::string& body) {
     std::string safeName = SanitizeFilename(title);
-    fs::path dir = ProyecThor::SongsPath();
+    fs::path dir = Utf8ToFsPath(ProyecThor::SongsPath());
     std::error_code ec;
     fs::create_directories(dir, ec);
 
-    fs::path targetPath = m_EditingSongPath.empty()
-        ? (dir / (safeName + ".txt"))
-        : fs::path(m_EditingSongPath);
+    fs::path targetPath;
+    if (m_EditingSongPath.empty()) {
+        targetPath = dir / Utf8ToFsPath(safeName + ".txt");
+        for (int n = 2; fs::exists(targetPath, ec) && n < 1000; ++n) {
+            targetPath = dir / Utf8ToFsPath(safeName + "_" + std::to_string(n) + ".txt");
+        }
+    } else {
+        targetPath = Utf8ToFsPath(m_EditingSongPath);
+    }
 
     std::ofstream out(targetPath, std::ios::trunc);
     if (out.is_open()) {
         out << body;
         out.close();
     }
-    WriteSongMeta(PathToUtf8(targetPath), title.empty() ? safeName : title, author);
+    const std::string savedPath = PathToUtf8(targetPath);
+    WriteSongMeta(savedPath, title.empty() ? safeName : title, author);
 
+    m_EditingSongPath.clear();
     m_CachedTabEntries.erase(0);
     m_Main->set_song_editor_open(false);
     LoadTabData(0);
 
     // Select newly saved song
     for (int i = 0; i < static_cast<int>(m_FilteredIndices.size()); ++i) {
-        if (m_AllEntries[m_FilteredIndices[i]].path == PathToUtf8(targetPath)) {
+        if (m_AllEntries[m_FilteredIndices[i]].path == savedPath) {
             m_Main->set_selected_library_index(i);
             SelectLibraryItem(i);
             break;
@@ -3849,7 +3888,7 @@ void SlintApp::RefreshQueueModel() {
 // ── Song Playlists (persisted in assets/playlists/song_playlists.json) ───────
 void SlintApp::LoadSongPlaylists() {
     m_SongPlaylists.clear();
-    fs::path plFile = fs::path(ProyecThor::GetAssetsPath()) / "playlists" / "song_playlists.json";
+    fs::path plFile = Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "playlists" / "song_playlists.json";
     std::ifstream f(plFile);
     if (!f.is_open()) {
         RefreshSongPlaylistsModel();
@@ -3875,15 +3914,17 @@ void SlintApp::LoadSongPlaylists() {
 }
 
 void SlintApp::SaveSongPlaylists() {
-    fs::path dir = fs::path(ProyecThor::GetAssetsPath()) / "playlists";
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    nlohmann::json arr = nlohmann::json::array();
-    for (const auto& pl : m_SongPlaylists) {
-        arr.push_back({ {"name", pl.name}, {"songs", pl.songPaths} });
-    }
-    std::ofstream out(dir / "song_playlists.json", std::ios::trunc);
-    if (out.is_open()) out << arr.dump(2);
+    try {
+        fs::path dir = Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "playlists";
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        nlohmann::json arr = nlohmann::json::array();
+        for (const auto& pl : m_SongPlaylists) {
+            arr.push_back({ {"name", pl.name}, {"songs", pl.songPaths} });
+        }
+        std::ofstream out(dir / "song_playlists.json", std::ios::trunc);
+        if (out.is_open()) out << arr.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+    } catch (...) {}
 }
 
 void SlintApp::CreateSongPlaylist(const std::string& rawName) {
@@ -4100,9 +4141,9 @@ void SlintApp::SaveToPad(int index) {
     p.textColorIdx = m_Main->get_text_color_idx();
 
     if (!p.ref.empty()) {
-        p.name = "Pad " + std::to_string(index + 1) + " • " + p.ref.substr(0, 14);
+        p.name = "Pad " + std::to_string(index + 1) + " • " + TruncateUtf8(p.ref, 14);
     } else if (!p.bgPath.empty()) {
-        p.name = "Pad " + std::to_string(index + 1) + " • " + PathToUtf8(fs::path(p.bgPath).stem()).substr(0, 14);
+        p.name = "Pad " + std::to_string(index + 1) + " • " + TruncateUtf8(PathToUtf8(Utf8ToFsPath(p.bgPath).stem()), 14);
     } else {
         p.name = "Pad " + std::to_string(index + 1) + " • Escena";
     }
@@ -4137,7 +4178,7 @@ void SlintApp::TriggerPad(int index) {
 
     if (!p.bgPath.empty()) {
         m_CurrentBgPath = p.bgPath;
-        m_Main->set_live_bg_name(slint::SharedString(PathToUtf8(fs::path(p.bgPath).stem())));
+        m_Main->set_live_bg_name(slint::SharedString(PathToUtf8(Utf8ToFsPath(p.bgPath).stem())));
         if (p.bgIsImage) {
             m_Player.Stop();
             m_HasVideoBg = false;
@@ -4166,9 +4207,9 @@ void SlintApp::RefreshPadsModel() {
         if (m_Pads[i].assigned) {
             std::string sum;
             if (!m_Pads[i].text.empty()) {
-                sum = m_Pads[i].text.substr(0, 60);
+                sum = TruncateUtf8(m_Pads[i].text, 60);
             } else if (!m_Pads[i].bgPath.empty()) {
-                sum = "Fondo: " + PathToUtf8(fs::path(m_Pads[i].bgPath).filename());
+                sum = "Fondo: " + PathToUtf8(Utf8ToFsPath(m_Pads[i].bgPath).filename());
             } else {
                 sum = "Solo estilo guardado";
             }
@@ -4636,7 +4677,9 @@ void SlintApp::SavePersistedState() {
 
     std::ofstream out(dir / "settings_slint.json", std::ios::trunc);
     if (out.is_open()) {
-        out << j.dump(2);
+        try {
+            out << j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+        } catch (...) {}
     }
 }
 
@@ -4815,7 +4858,7 @@ void SlintApp::OnTick() {
 
 void SlintApp::ScanSongs() {
     std::vector<fs::path> dirs = {
-        ProyecThor::SongsPath(),
+        Utf8ToFsPath(ProyecThor::SongsPath()),
         fs::path("assets/songs"),
         fs::path("bin/assets/songs"),
         fs::path("assets/bin/assets/songs")
@@ -4828,7 +4871,10 @@ void SlintApp::ScanSongs() {
     for (const auto& dir : dirs) {
         std::error_code ec;
         if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) continue;
-        for (const auto& entry : fs::recursive_directory_iterator(dir, ec)) {
+        for (auto it = fs::recursive_directory_iterator(dir, ec);
+             !ec && it != fs::recursive_directory_iterator();
+             it.increment(ec)) {
+            const auto& entry = *it;
             if (!entry.is_regular_file(ec)) continue;
             if (!HasExtension(entry.path(), { ".txt", ".song" })) continue;
             std::string stem = PathToUtf8(entry.path().stem());
@@ -5591,7 +5637,7 @@ void SlintApp::CheckGitHubUpdatesAsync() {
 
 std::vector<std::string> SlintApp::ParseSongStanzas(const std::string& path) {
     std::vector<std::string> stanzas;
-    std::ifstream f(path);
+    std::ifstream f(Utf8ToFsPath(path));
     if (!f.is_open()) return stanzas;
 
     std::string line, current;
@@ -5644,9 +5690,24 @@ std::string SlintApp::FormatCountdownSec(int totalSec) {
 }
 
 std::string SlintApp::ToLowerUtf8(const std::string& s) {
-    std::string out = s;
-    std::transform(out.begin(), out.end(), out.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) {
+            out.push_back(static_cast<char>(std::tolower(c)));
+        } else if (c == 0xC3 && i + 1 < s.size()) {
+            unsigned char c2 = static_cast<unsigned char>(s[i + 1]);
+            if (c2 >= 0x80 && c2 <= 0x9E && c2 != 0x97) {
+                c2 = static_cast<unsigned char>(c2 + 0x20);
+            }
+            out.push_back(static_cast<char>(c));
+            out.push_back(static_cast<char>(c2));
+            ++i;
+        } else {
+            out.push_back(static_cast<char>(c));
+        }
+    }
     return out;
 }
 
@@ -9039,7 +9100,7 @@ void SlintApp::HandleItemRename(int kind, const std::string& path, const std::st
     if (newFs != oldFs) {
         if (fs::exists(newFs, ec)) {
             for (int n = 1; n < 1000; ++n) {
-                fs::path candidate = oldFs.parent_path() / (safeStem + "_" + std::to_string(n) + ext);
+                fs::path candidate = oldFs.parent_path() / Utf8ToFsPath(safeStem + "_" + std::to_string(n) + ext);
                 if (!fs::exists(candidate, ec)) {
                     newFs = candidate;
                     break;
@@ -9071,7 +9132,7 @@ void SlintApp::HandleItemRename(int kind, const std::string& path, const std::st
         if (newPath != path) {
             std::string oldMetaName = PathToUtf8(oldFs.filename());
             for (char& ch : oldMetaName) { if (ch == ':') ch = '_'; }
-            fs::path oldMetaPath = fs::path(ProyecThor::GetAssetsPath()) / "songs_meta" / (oldMetaName + ".json");
+            fs::path oldMetaPath = Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "songs_meta" / Utf8ToFsPath(oldMetaName + ".json");
             fs::remove(oldMetaPath, ec);
         }
         WriteSongMeta(newPath, displayTitle, oldAuthor);
@@ -9220,7 +9281,7 @@ void SlintApp::HandleItemDelete(int kind, const std::string& path) {
     if (kind == 0) {
         std::string fname = PathToUtf8(targetFs.filename());
         for (char& ch : fname) { if (ch == ':') ch = '_'; }
-        fs::path metaPath = fs::path(ProyecThor::GetAssetsPath()) / "songs_meta" / (fname + ".json");
+        fs::path metaPath = Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "songs_meta" / Utf8ToFsPath(fname + ".json");
         fs::remove(metaPath, ec);
 
         bool plChanged = false;
