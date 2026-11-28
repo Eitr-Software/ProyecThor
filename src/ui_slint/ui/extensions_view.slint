@@ -1,0 +1,724 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { GlassButton } from "components.slint";
+import { PluginListItem, PluginActionItem, PluginIcons } from "plugin_types.slint";
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  PROYECTHOR — VISTA DE EXTENSIONES Y PLUGINS (Slint Liquid Glass)
+// ═════════════════════════════════════════════════════════════════════════════
+
+component PluginSquircle inherits Rectangle {
+    in property <string> icon-name: "puzzle";
+    in property <color>  badge-color: #06b6d4;
+    in property <length> box-size: 32px;
+    in property <length> icon-size: 16px;
+
+    width: root.box-size;
+    height: root.box-size;
+    border-radius: root.box-size * 0.28;
+    background: root.badge-color;
+    clip: true;
+
+    Rectangle {
+        y: 0px;
+        width: 100%;
+        height: 50%;
+        background: @linear-gradient(180deg, #ffffff38 0%, #ffffff00 100%);
+    }
+
+    Image {
+        source: PluginIcons.resolve(root.icon-name);
+        width: root.icon-size;
+        height: root.icon-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: #ffffff;
+    }
+}
+
+component PluginToolbarTogglePill inherits Rectangle {
+    in property <bool> checked: false;
+    callback toggled(bool);
+
+    height: 30px;
+    border-radius: 15px;
+    background: root.checked
+        ? #06b6d428
+        : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
+    border-width: 1px;
+    border-color: root.checked ? #06b6d4aa : Theme.border-subtle;
+    animate background   { duration: 150ms; easing: ease-out; }
+    animate border-color { duration: 150ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 7px;
+        alignment: center;
+
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: root.checked ? #06b6d4 : Theme.text-muted;
+            animate background { duration: 150ms; }
+        }
+
+        Text {
+            text: root.checked ? @tr("En Toolbar: Visible") : @tr("Mostrar en Toolbar");
+            color: root.checked ? Theme.text-primary : Theme.text-secondary;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+component PluginActionCard inherits Rectangle {
+    in property <PluginActionItem> action;
+    in property <color> accent: #06b6d4;
+    in property <bool> busy: false;
+    callback run-clicked(string, string, string, string);
+
+    property <string> val0: root.action.arg0-default;
+    property <string> val1: root.action.arg1-default;
+    property <string> val2: root.action.arg2-default;
+
+    border-radius: 11px;
+    background: Theme.bg-surface-1;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 10px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                alignment: center;
+                Text {
+                    text: root.action.name;
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                if root.action.description != "" : Text {
+                    text: root.action.description;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+
+            GlassButton {
+                label: root.busy ? @tr("Ejecutando...") : @tr("Ejecutar");
+                icon: @image-url("icons/play.svg");
+                has-icon: true;
+                primary: !root.busy;
+                compact: true;
+                clicked => {
+                    if (!root.busy) {
+                        root.run-clicked(root.action.id, root.val0, root.val1, root.val2);
+                    }
+                }
+            }
+        }
+
+        if root.action.arg-count >= 1 : VerticalLayout {
+            spacing: 3px;
+            Text {
+                text: root.action.arg0-label;
+                color: Theme.text-secondary;
+                font-size: 10.5px;
+                font-weight: 600;
+            }
+            LineEdit {
+                placeholder-text: root.action.arg0-placeholder;
+                text <=> root.val0;
+                accepted => {
+                    if (!root.busy) {
+                        root.run-clicked(root.action.id, root.val0, root.val1, root.val2);
+                    }
+                }
+            }
+        }
+
+        if root.action.arg-count >= 2 : VerticalLayout {
+            spacing: 3px;
+            Text {
+                text: root.action.arg1-label;
+                color: Theme.text-secondary;
+                font-size: 10.5px;
+                font-weight: 600;
+            }
+            LineEdit {
+                placeholder-text: root.action.arg1-placeholder;
+                text <=> root.val1;
+                accepted => {
+                    if (!root.busy) {
+                        root.run-clicked(root.action.id, root.val0, root.val1, root.val2);
+                    }
+                }
+            }
+        }
+
+        if root.action.arg-count >= 3 : VerticalLayout {
+            spacing: 3px;
+            Text {
+                text: root.action.arg2-label;
+                color: Theme.text-secondary;
+                font-size: 10.5px;
+                font-weight: 600;
+            }
+            LineEdit {
+                placeholder-text: root.action.arg2-placeholder;
+                text <=> root.val2;
+                accepted => {
+                    if (!root.busy) {
+                        root.run-clicked(root.action.id, root.val0, root.val1, root.val2);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ExtensionsView inherits VerticalLayout {
+    in property <[PluginListItem]>   plugins: [];
+    in-out property <int>            selected-index: -1;
+    in property <PluginListItem>     selected-plugin;
+    in property <bool>               has-selected: false;
+    in property <[PluginActionItem]> selected-actions: [];
+    in property <bool>               plugin-running: false;
+    in property <int>                plugin-last-status: 0; // 0=idle, 1=ok, 2=error
+    in property <string>             plugin-output: "";
+    in property <string>             plugin-last-stream-url: "";
+    in property <string>             user-plugins-dir: "";
+    in-out property <bool>           show-guide: false;
+
+    callback scan-plugins();
+    callback open-plugins-folder();
+    callback copy-plugins-dir();
+    callback open-toolbar-settings();
+    callback select-plugin(int);
+    callback toggle-plugin-toolbar(string, bool);
+    callback run-plugin-action(string, string, string, string, string); // (pluginId, actionId, a0, a1, a2)
+    callback clear-plugin-output();
+    callback project-plugin-stream(string);
+
+    spacing: 10px;
+    vertical-stretch: 1;
+
+    // ── Header de Extensiones ──
+    HorizontalLayout {
+        alignment: space-between;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            PluginSquircle {
+                icon-name: "puzzle";
+                badge-color: #06b6d4;
+                box-size: 34px;
+                icon-size: 18px;
+                y: (parent.height - self.height) / 2;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text {
+                    text: @tr("Extensiones y Plugins");
+                    color: Theme.text-primary;
+                    font-size: 15.5px;
+                    font-weight: 800;
+                }
+                Text {
+                    text: root.plugins.length + " " + @tr("detectados • Sin recompilar • Coloca tus plugins en plugins/");
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+
+            GlassButton {
+                label: @tr("Re-escanear");
+                icon: @image-url("icons/refresh.svg");
+                has-icon: true;
+                compact: true;
+                clicked => { root.scan-plugins(); }
+            }
+            GlassButton {
+                label: @tr("Abrir Carpeta");
+                icon: @image-url("icons/folder.svg");
+                has-icon: true;
+                compact: true;
+                clicked => { root.open-plugins-folder(); }
+            }
+            GlassButton {
+                label: @tr("Toolbar");
+                icon: @image-url("icons/sliders.svg");
+                has-icon: true;
+                compact: true;
+                clicked => { root.open-toolbar-settings(); }
+            }
+            GlassButton {
+                label: root.show-guide ? @tr("Ver Plugin") : @tr("Cómo crear");
+                icon: @image-url("icons/help.svg");
+                has-icon: true;
+                compact: true;
+                primary: root.show-guide;
+                clicked => { root.show-guide = !root.show-guide; }
+            }
+        }
+    }
+
+    // ── Cuerpo Principal: Lista de Plugins (Izq) + Detalle / Guía (Der) ──
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 12px;
+
+        // Columna izquierda: Plugins instalados
+        Rectangle {
+            width: 248px;
+            border-radius: 12px;
+            background: Theme.bg-surface-0;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: @tr("PLUGINS INSTALADOS");
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "" + root.plugins.length;
+                        color: Theme.accent-strong;
+                        font-size: 10.5px;
+                        font-weight: 800;
+                        vertical-alignment: center;
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 6px;
+
+                        if root.plugins.length == 0 : Rectangle {
+                            height: 82px;
+                            border-radius: 10px;
+                            background: Theme.bg-surface-1;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            VerticalLayout {
+                                padding: 10px;
+                                alignment: center;
+                                spacing: 4px;
+                                Text {
+                                    text: @tr("No se encontraron plugins.");
+                                    color: Theme.text-secondary;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                }
+                                Text {
+                                    text: @tr("Añade carpetas o scripts en tu carpeta de plugins y pulsa Re-escanear.");
+                                    color: Theme.text-muted;
+                                    font-size: 10.5px;
+                                    wrap: word-wrap;
+                                    horizontal-alignment: center;
+                                }
+                            }
+                        }
+
+                        for plg[pidx] in root.plugins : Rectangle {
+                            property <bool> is-sel: !root.show-guide && pidx == root.selected-index;
+                            min-height: 58px;
+                            border-radius: 10px;
+                            background: is-sel
+                                ? plg.accent.transparentize(0.80)
+                                : (p-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
+                            border-width: 1px;
+                            border-color: is-sel
+                                ? plg.accent.transparentize(0.25)
+                                : (p-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
+                            animate background   { duration: 150ms; easing: ease-out; }
+                            animate border-color { duration: 150ms; easing: ease-out; }
+
+                            HorizontalLayout {
+                                padding: 9px;
+                                spacing: 9px;
+                                alignment: start;
+
+                                PluginSquircle {
+                                    icon-name: plg.icon-name;
+                                    badge-color: plg.accent;
+                                    box-size: 32px;
+                                    icon-size: 16px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        alignment: space-between;
+                                        Text {
+                                            text: plg.name;
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            font-weight: is-sel ? 800 : 700;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                        }
+                                        if plg.show-in-toolbar : Rectangle {
+                                            width: 7px;
+                                            height: 7px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: 3.5px;
+                                            background: plg.accent;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: plg.version + " • " + plg.source-tag + " • " + plg.action-count + " acc.";
+                                        color: Theme.text-muted;
+                                        font-size: 10px;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            p-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.show-guide = false;
+                                    root.select-plugin(pidx);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Columna derecha: Detalle del Plugin seleccionado o Guía rápida para creadores
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 12px;
+            background: Theme.bg-surface-0;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            clip: true;
+
+            // ── Vista A: Guía integrada para crear plugins sin recompilar ──
+            if root.show-guide || !root.has-selected : ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding: 18px;
+                    spacing: 12px;
+
+                    Text {
+                        text: @tr("Cómo crear e instalar plugins sin recompilar");
+                        color: Theme.text-primary;
+                        font-size: 16px;
+                        font-weight: 800;
+                    }
+                    Text {
+                        text: @tr("Cualquier persona puede extender ProyecThor escribiendo un script simple en Python, Node.js, Bash o un ejecutable. Solo coloca tu carpeta en el directorio de plugins y pulsa Re-escanear.");
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    // Ruta exacta del equipo
+                    Rectangle {
+                        border-radius: 10px;
+                        background: Theme.bg-surface-1;
+                        border-width: 1px;
+                        border-color: #06b6d455;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 6px;
+                            Text {
+                                text: @tr("1. Carpeta donde detecta tus plugins automáticamente:");
+                                color: #06b6d4;
+                                font-size: 11.5px;
+                                font-weight: 700;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: root.user-plugins-dir;
+                                    color: Theme.text-primary;
+                                    font-size: 11.5px;
+                                    font-family: "Monospace";
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    wrap: word-wrap;
+                                }
+                                GlassButton {
+                                    label: @tr("Copiar");
+                                    compact: true;
+                                    clicked => { root.copy-plugins-dir(); }
+                                }
+                                GlassButton {
+                                    label: @tr("Abrir");
+                                    compact: true;
+                                    primary: true;
+                                    clicked => { root.open-plugins-folder(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Ejemplo de plugin.json
+                    Rectangle {
+                        border-radius: 10px;
+                        background: Theme.bg-surface-1;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 6px;
+                            Text {
+                                text: @tr("2. Crea una carpeta (ej. mi_plugin/) con plugin.json:");
+                                color: Theme.text-primary;
+                                font-size: 11.5px;
+                                font-weight: 700;
+                            }
+                            Rectangle {
+                                border-radius: 8px;
+                                background: Theme.bg-input;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    Text {
+                                        text: "{\n  \"id\": \"mi_plugin\",\n  \"name\": \"Mi Plugin\",\n  \"version\": \"1.0.0\",\n  \"author\": \"Tu Nombre\",\n  \"icon\": \"star\",\n  \"accent\": \"#38bdf8\",\n  \"show_in_toolbar\": true,\n  \"entrypoint\": \"main.py\",\n  \"actions\": [\n    {\n      \"id\": \"saludar\",\n      \"name\": \"Proyectar Saludo\",\n      \"args\": [{ \"name\": \"texto\", \"label\": \"Mensaje\", \"placeholder\": \"¡Bienvenidos!\" }]\n    }\n  ]\n}";
+                                        color: #a5f3fc;
+                                        font-size: 11px;
+                                        font-family: "Monospace";
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Protocolo de salida JSON
+                    Rectangle {
+                        border-radius: 10px;
+                        background: Theme.bg-surface-1;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 6px;
+                            Text {
+                                text: @tr("3. Tu script imprime JSON en stdout para controlar ProyecThor:");
+                                color: Theme.text-primary;
+                                font-size: 11.5px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "• \"project_text\" + \"project_ref\": proyecta texto al instante en pantalla.\n• \"send_alert\": muestra una alerta en vivo en pantalla público.\n• \"play_url\" / \"url\": ofrece reproducción directa del stream de video.\n• \"save_song\" / \"lyrics\" + \"title\": guarda la letra automáticamente en Canciones.\n• \"clear_all\": true limpia la proyección.\n• También puedes soltar un script .py / .js / .sh suelto en plugins/ sin plugin.json.\n• Documentación completa en docs/PLUGINS.md.";
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Vista B: Panel de control del Plugin seleccionado ──
+            if !root.show-guide && root.has-selected : VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+
+                // Cabecera del plugin + botón fijar en toolbar
+                Rectangle {
+                    border-radius: 11px;
+                    background: Theme.bg-surface-1;
+                    border-width: 1px;
+                    border-color: root.selected-plugin.accent.transparentize(0.55);
+
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 11px;
+                            horizontal-stretch: 1;
+                            PluginSquircle {
+                                icon-name: root.selected-plugin.icon-name;
+                                badge-color: root.selected-plugin.accent;
+                                box-size: 40px;
+                                icon-size: 20px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: center;
+                                Text {
+                                    text: root.selected-plugin.name;
+                                    color: Theme.text-primary;
+                                    font-size: 14.5px;
+                                    font-weight: 800;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: "v" + root.selected-plugin.version + " • " + root.selected-plugin.author + " • " + root.selected-plugin.entrypoint;
+                                    color: Theme.text-muted;
+                                    font-size: 10.5px;
+                                    overflow: elide;
+                                }
+                                if root.selected-plugin.description != "" : Text {
+                                    text: root.selected-plugin.description;
+                                    color: Theme.text-secondary;
+                                    font-size: 11.5px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        PluginToolbarTogglePill {
+                            y: (parent.height - self.height) / 2;
+                            checked: root.selected-plugin.show-in-toolbar;
+                            toggled(v) => {
+                                root.toggle-plugin-toolbar(root.selected-plugin.id, v);
+                            }
+                        }
+                    }
+                }
+
+                // Acciones del plugin
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 8px;
+
+                        Text {
+                            text: @tr("ACCIONES DISPONIBLES");
+                            color: Theme.text-muted;
+                            font-size: 10px;
+                            font-weight: 700;
+                        }
+
+                        for act in root.selected-actions : PluginActionCard {
+                            action: act;
+                            accent: root.selected-plugin.accent;
+                            busy: root.plugin-running;
+                            run-clicked(aid, a0, a1, a2) => {
+                                root.run-plugin-action(root.selected-plugin.id, aid, a0, a1, a2);
+                            }
+                        }
+                    }
+                }
+
+                // Consola de salida en vivo del plugin
+                Rectangle {
+                    height: 170px;
+                    border-radius: 10px;
+                    background: Theme.bg-input;
+                    border-width: 1px;
+                    border-color: root.plugin-last-status == 2 ? #ef444466
+                                : (root.plugin-last-status == 1 ? #22c55e55 : Theme.border-subtle);
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 7px;
+                                Rectangle {
+                                    width: 7px;
+                                    height: 7px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 3.5px;
+                                    background: root.plugin-running ? #fbbf24
+                                              : (root.plugin-last-status == 1 ? #22c55e
+                                              : (root.plugin-last-status == 2 ? #ef4444 : Theme.text-muted));
+                                }
+                                Text {
+                                    text: root.plugin-running ? @tr("Ejecutando plugin...")
+                                        : (root.plugin-last-status == 1 ? @tr("Salida del Plugin (OK)")
+                                        : (root.plugin-last-status == 2 ? @tr("Salida del Plugin (Error)")
+                                        : @tr("Consola del Plugin")));
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                if root.plugin-last-stream-url != "" : GlassButton {
+                                    label: @tr("Reproducir Stream");
+                                    icon: @image-url("icons/play.svg");
+                                    has-icon: true;
+                                    primary: true;
+                                    compact: true;
+                                    clicked => { root.project-plugin-stream(root.plugin-last-stream-url); }
+                                }
+                                GlassButton {
+                                    label: @tr("Limpiar");
+                                    compact: true;
+                                    clicked => { root.clear-plugin-output(); }
+                                }
+                            }
+                        }
+
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                padding-right: 6px;
+                                Text {
+                                    text: root.plugin-output == "" ? @tr("Ejecuta una acción arriba para ver el resultado aquí.") : root.plugin-output;
+                                    color: root.plugin-last-status == 2 ? #fca5a5 : #d4d4d8;
+                                    font-size: 11px;
+                                    font-family: "Monospace";
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

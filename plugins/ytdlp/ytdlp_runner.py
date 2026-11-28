@@ -359,8 +359,12 @@ def action_update(cmd_prefix):
 
 def main():
     parser = argparse.ArgumentParser(description="Plugin yt-dlp para ProyecThor")
-    parser.add_argument("--action", choices=["status", "resolve", "lyrics", "update"], default="status",
-                        help="Acción a ejecutar")
+    parser.add_argument(
+        "--action",
+        choices=["status", "resolve", "resolve_stream", "lyrics", "get_lyrics", "update", "update_ytdlp"],
+        default="status",
+        help="Acción a ejecutar",
+    )
     parser.add_argument("--url", default="", help="URL del video a procesar")
 
     args = parser.parse_args()
@@ -369,11 +373,11 @@ def main():
     result = {}
     if args.action == "status":
         result = action_status(cmd_prefix)
-    elif args.action == "resolve":
+    elif args.action in ("resolve", "resolve_stream"):
         result = action_resolve_stream(cmd_prefix, args.url)
-    elif args.action == "lyrics":
+    elif args.action in ("lyrics", "get_lyrics"):
         result = action_get_lyrics(cmd_prefix, args.url)
-    elif args.action == "update":
+    elif args.action in ("update", "update_ytdlp"):
         result = action_update(cmd_prefix)
 
     # Imprimir el resultado en formato JSON para consumo por ProyecThor

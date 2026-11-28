@@ -143,11 +143,7 @@ namespace ProyecThor {
     inline std::string WebPath()       { return GetAssetsPath() + "/web/";       }
 
     // Raiz real de AppData\ProyecThor (un nivel arriba de assets/): ahi
-    // tambien viven settings.json, songs_authors.ini, themes/, etc. Usada
-    // por SyncServer para sincronizar TODO el arbol de datos del usuario,
-    // no solo assets/ -- ver SyncServer.cpp. Tambien es la raiz que mueve
-    // Ajustes > Actualizaciones > "Carpeta de datos" al cambiar de
-    // ubicacion.
+    // tambien viven settings.json, songs_authors.ini, themes/, plugins/, etc.
     inline std::string GetAppDataRoot() {
         std::string assets = GetAssetsPath(); // ".../ProyecThor/assets"
         const std::string fwdSuffix  = "/assets";
@@ -161,6 +157,21 @@ namespace ProyecThor {
             return assets.substr(0, assets.size() - backSuffix.size());
         }
         return assets;
+    }
+
+    // Carpeta de plugins/extensiones del usuario (sin recompilar ProyecThor).
+    // Linux:   ~/.local/share/ProyecThor/plugins
+    // Windows: %APPDATA%\ProyecThor\plugins
+    // macOS:   ~/Library/Application Support/ProyecThor/plugins
+    inline std::string PluginsPath() {
+        std::string dir = GetAppDataRoot() + "/plugins";
+        std::error_code ec;
+#ifdef _WIN32
+        std::filesystem::create_directories(WinUtf8ToPath(dir), ec);
+#else
+        std::filesystem::create_directories(dir, ec);
+#endif
+        return dir;
     }
 
     // Raiz default "de fabrica" (ignora cualquier redireccion guardada) --

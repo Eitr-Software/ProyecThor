@@ -335,6 +335,10 @@ SlintApp::SlintApp()
     , m_ScreenMatrixModel(std::make_shared<slint::VectorModel<ScreenMatrixItem>>())
     , m_MusicLiveWaveModel(std::make_shared<slint::VectorModel<float>>())
     , m_MusicTrackWaveModel(std::make_shared<slint::VectorModel<float>>())
+    , m_PluginsModel(std::make_shared<slint::VectorModel<PluginListItem>>())
+    , m_PluginActionsModel(std::make_shared<slint::VectorModel<PluginActionItem>>())
+    , m_ToolbarPluginsModel(std::make_shared<slint::VectorModel<ToolbarPluginButton>>())
+    , m_ToolbarConfig(DefaultToolbarConfig())
     , m_AppAliveFlag(std::make_shared<std::atomic<bool>>(true))
     , m_MusicPlayer(true)
     , m_Player(true)
@@ -388,6 +392,11 @@ SlintApp::SlintApp()
     m_Main->set_capture_devices(m_CaptureModel);
     m_Main->set_smart_tv_devices(m_SmartTvModel);
     m_Main->set_saved_style_cards(m_SavedStyleCardsModel);
+    m_Main->set_plugins(m_PluginsModel);
+    m_Main->set_selected_plugin_actions(m_PluginActionsModel);
+    m_Main->set_toolbar_plugins(m_ToolbarPluginsModel);
+    m_Main->set_user_plugins_dir(slint::SharedString(m_PluginManager.GetUserPluginsDir()));
+    ApplyToolbarConfigToUi();
 
     // Pre-fill local LAN IP address for IP-based streaming
     auto localIps = ProyecThor::Core::SmartTvCaster::GetLocalIPv4Addresses();
@@ -430,6 +439,8 @@ SlintApp::SlintApp()
     BindCallbacks();
     ScanSystemFonts();
     LoadPersistedState();
+    ApplyToolbarConfigToUi();
+    ScanPluginsAndRefresh();
     // Revalida la pantalla de proyección cargada contra los monitores reales
     // (si el índice guardado no es válido, vuelve a la secundaria por defecto).
     if (m_ProjectionMonitorIdx < 0 ||
@@ -730,6 +741,8 @@ void SlintApp::BindCallbacks() {
             RefreshDebugInfo();
         } else if (tab == 14) {
             RefreshScreenMatrixModel();
+        } else if (tab == 16) {
+            ScanPluginsAndRefresh();
         }
     });
 
@@ -1772,6 +1785,46 @@ void SlintApp::BindCallbacks() {
     });
     m_Main->on_item_action_delete([this](int kind, slint::SharedString path) {
         HandleItemDelete(kind, std::string(path));
+    });
+
+    // Toolbar customization & Extensions / Plugins callbacks
+    m_Main->on_toolbar_item_toggled([this](slint::SharedString key, bool visible) {
+        ToggleToolbarItem(std::string(key), visible);
+    });
+    m_Main->on_reset_toolbar_defaults([this]() {
+        ResetToolbarDefaults();
+    });
+    m_Main->on_toolbar_plugin_clicked([this](slint::SharedString pluginId) {
+        OpenPluginById(std::string(pluginId));
+    });
+    m_Main->on_scan_plugins([this]() {
+        ScanPluginsAndRefresh();
+    });
+    m_Main->on_open_plugins_folder([this]() {
+        OpenPluginsFolder();
+    });
+    m_Main->on_copy_plugins_dir([this]() {
+        CopyToClipboard(m_PluginManager.GetUserPluginsDir());
+    });
+    m_Main->on_select_plugin([this](int idx) {
+        SelectPlugin(idx);
+    });
+    m_Main->on_toggle_plugin_toolbar([this](slint::SharedString pluginId, bool visible) {
+        TogglePluginInToolbar(std::string(pluginId), visible);
+    });
+    m_Main->on_run_plugin_action([this](slint::SharedString pid, slint::SharedString aid,
+                                        slint::SharedString a0, slint::SharedString a1,
+                                        slint::SharedString a2) {
+        RunPluginActionAsync(std::string(pid), std::string(aid),
+                             std::string(a0), std::string(a1), std::string(a2));
+    });
+    m_Main->on_clear_plugin_output([this]() {
+        m_Main->set_plugin_output("");
+        m_Main->set_plugin_last_status(0);
+        m_Main->set_plugin_last_stream_url("");
+    });
+    m_Main->on_project_plugin_stream([this](slint::SharedString url) {
+        ProjectPluginStreamUrl(std::string(url));
     });
 }
 
@@ -3540,7 +3593,8 @@ void SlintApp::ScanAllLibrariesManual() {
     } else if (m_ActiveTab == 9) {
         ScanMusicTracks();
     }
-    AppendDebugLog("Escaneo manual de bibliotecas completado.");
+    ScanPluginsAndRefresh();
+    AppendDebugLog("Escaneo manual de bibliotecas y plugins completado.");
     if (m_ActiveTab == 12) RefreshDebugInfo();
 }
 
@@ -4421,6 +4475,37 @@ void SlintApp::LoadPersistedState() {
                 m_Pads[i].textColorIdx = jp.value("textColorIdx", 0);
             }
         }
+
+        if (j.contains("toolbarConfig") && j["toolbarConfig"].is_object()) {
+            const auto& tb = j["toolbarConfig"];
+            m_ToolbarConfig.show_hub        = tb.value("hub", true);
+            m_ToolbarConfig.show_songs      = tb.value("songs", true);
+            m_ToolbarConfig.show_bible      = tb.value("bible", true);
+            m_ToolbarConfig.show_media      = tb.value("media", true);
+            m_ToolbarConfig.show_music      = tb.value("music", true);
+            m_ToolbarConfig.show_docs       = tb.value("docs", true);
+            m_ToolbarConfig.show_capture    = tb.value("capture", true);
+            m_ToolbarConfig.show_design     = tb.value("design", true);
+            m_ToolbarConfig.show_tiles      = tb.value("tiles", true);
+            m_ToolbarConfig.show_network    = tb.value("network", true);
+            m_ToolbarConfig.show_scan       = tb.value("scan", true);
+            m_ToolbarConfig.show_extensions = tb.value("extensions", true);
+            m_ToolbarConfig.show_help       = tb.value("help", true);
+            m_ToolbarConfig.show_debug      = tb.value("debug", true);
+            m_ToolbarConfig.show_kofi       = tb.value("kofi", true);
+            m_ToolbarConfig.show_screens    = tb.value("screens", true);
+            m_ToolbarConfig.show_scale      = tb.value("scale", true);
+            m_ToolbarConfig.show_freeze     = tb.value("freeze", true);
+            m_ToolbarConfig.show_stage      = tb.value("stage", true);
+        }
+        m_PluginToolbarOverrides.clear();
+        if (j.contains("pluginToolbarOverrides") && j["pluginToolbarOverrides"].is_object()) {
+            for (auto it = j["pluginToolbarOverrides"].begin(); it != j["pluginToolbarOverrides"].end(); ++it) {
+                if (it.value().is_boolean()) {
+                    m_PluginToolbarOverrides[it.key()] = it.value().get<bool>();
+                }
+            }
+        }
     } catch (...) {}
 }
 
@@ -4521,6 +4606,33 @@ void SlintApp::SavePersistedState() {
         });
     }
     j["pads"] = padsArr;
+
+    j["toolbarConfig"] = {
+        {"hub",        m_ToolbarConfig.show_hub},
+        {"songs",      m_ToolbarConfig.show_songs},
+        {"bible",      m_ToolbarConfig.show_bible},
+        {"media",      m_ToolbarConfig.show_media},
+        {"music",      m_ToolbarConfig.show_music},
+        {"docs",       m_ToolbarConfig.show_docs},
+        {"capture",    m_ToolbarConfig.show_capture},
+        {"design",     m_ToolbarConfig.show_design},
+        {"tiles",      m_ToolbarConfig.show_tiles},
+        {"network",    m_ToolbarConfig.show_network},
+        {"scan",       m_ToolbarConfig.show_scan},
+        {"extensions", m_ToolbarConfig.show_extensions},
+        {"help",       m_ToolbarConfig.show_help},
+        {"debug",      m_ToolbarConfig.show_debug},
+        {"kofi",       m_ToolbarConfig.show_kofi},
+        {"screens",    m_ToolbarConfig.show_screens},
+        {"scale",      m_ToolbarConfig.show_scale},
+        {"freeze",     m_ToolbarConfig.show_freeze},
+        {"stage",      m_ToolbarConfig.show_stage}
+    };
+    nlohmann::json plgOv = nlohmann::json::object();
+    for (const auto& kv : m_PluginToolbarOverrides) {
+        plgOv[kv.first] = kv.second;
+    }
+    j["pluginToolbarOverrides"] = plgOv;
 
     std::ofstream out(dir / "settings_slint.json", std::ios::trunc);
     if (out.is_open()) {
@@ -10644,6 +10756,390 @@ void SlintApp::DeleteExtraScreen(int screenIdx) {
     SyncScreenOutputs();
     RefreshSavedStylesModel();
     SavePersistedState();
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  EXTENSIONES / PLUGINS DINÁMICOS Y PERSONALIZACIÓN DE LA TOOLBAR
+// ═════════════════════════════════════════════════════════════════════════════
+
+ToolbarConfig SlintApp::DefaultToolbarConfig() {
+    ToolbarConfig cfg{};
+    cfg.show_hub        = true;
+    cfg.show_songs      = true;
+    cfg.show_bible      = true;
+    cfg.show_media      = true;
+    cfg.show_music      = true;
+    cfg.show_docs       = true;
+    cfg.show_capture    = true;
+    cfg.show_design     = true;
+    cfg.show_tiles      = true;
+    cfg.show_network    = true;
+    cfg.show_scan       = true;
+    cfg.show_extensions = true;
+    cfg.show_help       = true;
+    cfg.show_debug      = true;
+    cfg.show_kofi       = true;
+    cfg.show_screens    = true;
+    cfg.show_scale      = true;
+    cfg.show_freeze     = true;
+    cfg.show_stage      = true;
+    return cfg;
+}
+
+void SlintApp::ApplyToolbarConfigToUi() {
+    m_Main->set_toolbar_config(m_ToolbarConfig);
+}
+
+void SlintApp::ToggleToolbarItem(const std::string& key, bool visible) {
+    if      (key == "hub")        m_ToolbarConfig.show_hub        = visible;
+    else if (key == "songs")      m_ToolbarConfig.show_songs      = visible;
+    else if (key == "bible")      m_ToolbarConfig.show_bible      = visible;
+    else if (key == "media")      m_ToolbarConfig.show_media      = visible;
+    else if (key == "music")      m_ToolbarConfig.show_music      = visible;
+    else if (key == "docs")       m_ToolbarConfig.show_docs       = visible;
+    else if (key == "capture")    m_ToolbarConfig.show_capture    = visible;
+    else if (key == "design")     m_ToolbarConfig.show_design     = visible;
+    else if (key == "tiles")      m_ToolbarConfig.show_tiles      = visible;
+    else if (key == "network")    m_ToolbarConfig.show_network    = visible;
+    else if (key == "scan")       m_ToolbarConfig.show_scan       = visible;
+    else if (key == "extensions") m_ToolbarConfig.show_extensions = visible;
+    else if (key == "help")       m_ToolbarConfig.show_help       = visible;
+    else if (key == "debug")      m_ToolbarConfig.show_debug      = visible;
+    else if (key == "kofi")       m_ToolbarConfig.show_kofi       = visible;
+    else if (key == "screens")    m_ToolbarConfig.show_screens    = visible;
+    else if (key == "scale")      m_ToolbarConfig.show_scale      = visible;
+    else if (key == "freeze")     m_ToolbarConfig.show_freeze     = visible;
+    else if (key == "stage")      m_ToolbarConfig.show_stage      = visible;
+    ApplyToolbarConfigToUi();
+    SavePersistedState();
+}
+
+void SlintApp::ResetToolbarDefaults() {
+    m_ToolbarConfig = DefaultToolbarConfig();
+    ApplyToolbarConfigToUi();
+    SavePersistedState();
+}
+
+bool SlintApp::IsPluginShownInToolbar(const ProyecThor::Core::PluginInfo& p) const {
+    auto it = m_PluginToolbarOverrides.find(p.id);
+    if (it != m_PluginToolbarOverrides.end()) return it->second;
+    return p.defaultShowInToolbar;
+}
+
+void SlintApp::ScanPluginsAndRefresh() {
+    std::string prevId;
+    const auto& prevList = m_PluginManager.Plugins();
+    if (m_SelectedPluginIdx >= 0 && m_SelectedPluginIdx < static_cast<int>(prevList.size())) {
+        prevId = prevList[m_SelectedPluginIdx].id;
+    }
+
+    m_PluginManager.ScanPlugins();
+    m_Main->set_user_plugins_dir(slint::SharedString(m_PluginManager.GetUserPluginsDir()));
+
+    const auto& list = m_PluginManager.Plugins();
+    int newIdx = -1;
+    if (!prevId.empty()) {
+        for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+            if (list[i].id == prevId) { newIdx = i; break; }
+        }
+    }
+    if (newIdx < 0 && !list.empty()) newIdx = 0;
+    m_SelectedPluginIdx = newIdx;
+
+    RefreshPluginModels();
+    AppendDebugLog("Plugins escaneados: " + std::to_string(list.size()) +
+                   " detectado(s) en " + m_PluginManager.GetUserPluginsDir());
+}
+
+void SlintApp::RefreshPluginModels() {
+    m_PluginsModel->clear();
+    m_ToolbarPluginsModel->clear();
+
+    const auto& list = m_PluginManager.Plugins();
+    std::string selectedId;
+    if (m_SelectedPluginIdx >= 0 && m_SelectedPluginIdx < static_cast<int>(list.size())) {
+        selectedId = list[m_SelectedPluginIdx].id;
+    }
+
+    for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        const auto& p = list[i];
+        bool inTb = IsPluginShownInToolbar(p);
+        slint::Color col = slint::Color::from_rgb_uint8(p.accentR, p.accentG, p.accentB);
+
+        PluginListItem item{};
+        item.id              = slint::SharedString(p.id);
+        item.name            = slint::SharedString(p.name);
+        item.version         = slint::SharedString(p.version);
+        item.author          = slint::SharedString(p.author);
+        item.description     = slint::SharedString(p.description);
+        item.icon_name       = slint::SharedString(p.icon);
+        item.accent          = col;
+        item.source_tag      = slint::SharedString(p.sourceTag);
+        item.plugin_dir      = slint::SharedString(p.pluginDir);
+        item.entrypoint      = slint::SharedString(p.entrypoint);
+        item.action_count    = static_cast<int>(p.actions.size());
+        item.show_in_toolbar = inTb;
+        m_PluginsModel->push_back(item);
+
+        if (inTb) {
+            ToolbarPluginButton tbBtn{};
+            tbBtn.id        = slint::SharedString(p.id);
+            tbBtn.name      = slint::SharedString(p.name);
+            tbBtn.tooltip   = slint::SharedString(p.name + " (Plugin v" + p.version + ")");
+            tbBtn.icon_name = slint::SharedString(p.icon);
+            tbBtn.accent    = col;
+            tbBtn.active    = (p.id == selectedId);
+            m_ToolbarPluginsModel->push_back(tbBtn);
+        }
+    }
+
+    SelectPlugin(m_SelectedPluginIdx);
+}
+
+void SlintApp::SelectPlugin(int index) {
+    const auto& list = m_PluginManager.Plugins();
+    m_PluginActionsModel->clear();
+
+    if (index < 0 || index >= static_cast<int>(list.size())) {
+        m_SelectedPluginIdx = -1;
+        m_Main->set_selected_plugin_index(-1);
+        m_Main->set_has_selected_plugin(false);
+        return;
+    }
+
+    m_SelectedPluginIdx = index;
+    const auto& p = list[index];
+    slint::Color col = slint::Color::from_rgb_uint8(p.accentR, p.accentG, p.accentB);
+
+    PluginListItem sel{};
+    sel.id              = slint::SharedString(p.id);
+    sel.name            = slint::SharedString(p.name);
+    sel.version         = slint::SharedString(p.version);
+    sel.author          = slint::SharedString(p.author);
+    sel.description     = slint::SharedString(p.description);
+    sel.icon_name       = slint::SharedString(p.icon);
+    sel.accent          = col;
+    sel.source_tag      = slint::SharedString(p.sourceTag);
+    sel.plugin_dir      = slint::SharedString(p.pluginDir);
+    sel.entrypoint      = slint::SharedString(p.entrypoint);
+    sel.action_count    = static_cast<int>(p.actions.size());
+    sel.show_in_toolbar = IsPluginShownInToolbar(p);
+
+    m_Main->set_selected_plugin_index(index);
+    m_Main->set_selected_plugin(sel);
+    m_Main->set_has_selected_plugin(true);
+
+    for (const auto& act : p.actions) {
+        PluginActionItem a{};
+        a.id          = slint::SharedString(act.id);
+        a.name        = slint::SharedString(act.name);
+        a.description = slint::SharedString(act.description);
+        a.arg_count   = static_cast<int>(std::min<size_t>(3, act.args.size()));
+        if (act.args.size() >= 1) {
+            a.arg0_name        = slint::SharedString(act.args[0].name);
+            a.arg0_label       = slint::SharedString(act.args[0].label);
+            a.arg0_placeholder = slint::SharedString(act.args[0].placeholder);
+            a.arg0_default     = slint::SharedString(act.args[0].defaultValue);
+        }
+        if (act.args.size() >= 2) {
+            a.arg1_name        = slint::SharedString(act.args[1].name);
+            a.arg1_label       = slint::SharedString(act.args[1].label);
+            a.arg1_placeholder = slint::SharedString(act.args[1].placeholder);
+            a.arg1_default     = slint::SharedString(act.args[1].defaultValue);
+        }
+        if (act.args.size() >= 3) {
+            a.arg2_name        = slint::SharedString(act.args[2].name);
+            a.arg2_label       = slint::SharedString(act.args[2].label);
+            a.arg2_placeholder = slint::SharedString(act.args[2].placeholder);
+            a.arg2_default     = slint::SharedString(act.args[2].defaultValue);
+        }
+        m_PluginActionsModel->push_back(a);
+    }
+
+    // Update active state on pinned toolbar buttons
+    for (size_t i = 0; i < m_ToolbarPluginsModel->row_count(); ++i) {
+        if (auto row = m_ToolbarPluginsModel->row_data(i)) {
+            bool shouldActive = (std::string(row->id) == p.id);
+            if (row->active != shouldActive) {
+                row->active = shouldActive;
+                m_ToolbarPluginsModel->set_row_data(i, *row);
+            }
+        }
+    }
+}
+
+void SlintApp::OpenPluginById(const std::string& pluginId) {
+    const auto& list = m_PluginManager.Plugins();
+    for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        if (list[i].id == pluginId) {
+            m_Main->set_plugins_show_guide(false);
+            m_Main->set_active_tab(16);
+            m_ActiveTab = 16;
+            SelectPlugin(i);
+            return;
+        }
+    }
+    m_Main->set_active_tab(16);
+    m_ActiveTab = 16;
+}
+
+void SlintApp::TogglePluginInToolbar(const std::string& pluginId, bool visible) {
+    m_PluginToolbarOverrides[pluginId] = visible;
+    RefreshPluginModels();
+    SavePersistedState();
+}
+
+void SlintApp::OpenPluginsFolder() {
+    std::string dir = m_PluginManager.GetUserPluginsDir();
+    std::error_code ec;
+    fs::create_directories(Utf8ToFsPath(dir), ec);
+    AppendDebugLog("Abriendo carpeta de plugins: " + dir);
+    std::thread([dir]() {
+#ifdef _WIN32
+        ShellExecuteW(nullptr, L"open", WinUtf8ToWide(dir).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+        std::string cmd = "open \"" + dir + "\" >/dev/null 2>&1 &";
+        int rc = std::system(cmd.c_str());
+        (void)rc;
+#else
+        std::string cmd = "xdg-open \"" + dir + "\" >/dev/null 2>&1 &";
+        int rc = std::system(cmd.c_str());
+        (void)rc;
+#endif
+    }).detach();
+}
+
+void SlintApp::ProjectPluginStreamUrl(const std::string& url) {
+    if (url.empty()) return;
+    m_HasStaticImage = false;
+    m_HasVideoBg     = true;
+    m_CurrentBgPath  = url;
+    for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
+        if (!IsScreenTargeted(i)) continue;
+        m_Screens[i].bgName     = "Stream (Plugin)";
+        m_Screens[i].bgPath     = url;
+        m_Screens[i].bgIsStatic = false;
+        m_Screens[i].bgIsVideo  = true;
+    }
+    m_Main->set_media_paused(false);
+    m_Main->set_media_muted(false);
+    m_Player.PlayLiveStream(url, false, true, false);
+    SyncScreenOutputs();
+    AppendDebugLog("Reproduciendo stream de plugin: " + url);
+}
+
+void SlintApp::ApplyPluginHostResult(const std::string& pluginName, const ProyecThor::Core::PluginExecResult& res) {
+    m_Main->set_plugin_running(false);
+    m_Main->set_plugin_last_status(res.success ? 1 : 2);
+    m_Main->set_plugin_output(slint::SharedString(res.displayOutput));
+    m_Main->set_plugin_last_stream_url(slint::SharedString(res.hasPlayUrl ? res.playUrl : ""));
+
+    if (res.clearAll) {
+        ClearAll();
+    }
+    if (res.hasProjectText) {
+        m_RawLiveText = res.projectText;
+        m_RawLiveRef  = res.projectRef;
+        m_LiveIsBible = false;
+        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
+            if (!IsScreenTargeted(i)) continue;
+            SetScreenLiveText(m_Screens[i], res.projectText, res.projectRef, false);
+        }
+        TriggerSlideTransition();
+        SyncScreenOutputs();
+        AppendDebugLog("[Plugin " + pluginName + "] Proyectó texto en vivo.");
+    }
+    if (res.hasSendAlert) {
+        for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
+            if (!IsScreenTargeted(i)) continue;
+            m_Screens[i].alertText = res.alertText;
+        }
+        m_HasActivePublicAlert = true;
+        m_AlertTickerPos       = 0.0f;
+        m_AlertPulsePhase      = 0.0f;
+        SyncAlertConfig();
+        SyncScreenOutputs();
+        AppendDebugLog("[Plugin " + pluginName + "] Envió alerta: " + res.alertText);
+    }
+    if (res.hasSaveSong && !res.songLyrics.empty()) {
+        std::string safeName = SanitizeFilename(res.songTitle.empty() ? "Cancion_Plugin" : res.songTitle);
+        if (safeName.empty()) safeName = "Cancion_Plugin";
+        fs::path songsDir = Utf8ToFsPath(ProyecThor::SongsPath());
+        std::error_code ec;
+        fs::create_directories(songsDir, ec);
+        fs::path dest = songsDir / (safeName + ".txt");
+        std::ofstream out(dest, std::ios::trunc);
+        if (out.is_open()) {
+            out << res.songLyrics;
+            out.close();
+            WriteSongMeta(PathToUtf8(dest), res.songTitle, pluginName);
+            m_CachedTabEntries.erase(0);
+            RefreshLibraryHub();
+            AppendDebugLog("[Plugin " + pluginName + "] Guardó canción en biblioteca: " + PathToUtf8(dest));
+        }
+    }
+}
+
+void SlintApp::RunPluginActionAsync(
+    const std::string& pluginId,
+    const std::string& actionId,
+    const std::string& a0,
+    const std::string& a1,
+    const std::string& a2
+) {
+    if (m_PluginRunning.exchange(true)) return;
+
+    const auto* pluginPtr = m_PluginManager.FindById(pluginId);
+    if (!pluginPtr) {
+        m_PluginRunning.store(false);
+        m_Main->set_plugin_last_status(2);
+        m_Main->set_plugin_output(slint::SharedString("Plugin no encontrado: " + pluginId));
+        return;
+    }
+
+    ProyecThor::Core::PluginInfo pluginCopy = *pluginPtr;
+    ProyecThor::Core::PluginAction actionCopy;
+    bool foundAction = false;
+    for (const auto& act : pluginCopy.actions) {
+        if (act.id == actionId) {
+            actionCopy  = act;
+            foundAction = true;
+            break;
+        }
+    }
+    if (!foundAction) {
+        m_PluginRunning.store(false);
+        m_Main->set_plugin_last_status(2);
+        m_Main->set_plugin_output(slint::SharedString("Acción no encontrada: " + actionId));
+        return;
+    }
+
+    std::unordered_map<std::string, std::string> args;
+    const std::string vals[3] = { a0, a1, a2 };
+    for (size_t i = 0; i < std::min<size_t>(3, actionCopy.args.size()); ++i) {
+        args[actionCopy.args[i].name] = vals[i];
+    }
+
+    m_Main->set_plugin_running(true);
+    m_Main->set_plugin_last_status(0);
+    m_Main->set_plugin_last_stream_url("");
+    m_Main->set_plugin_output(slint::SharedString(
+        "Ejecutando " + pluginCopy.name + " → " + actionCopy.name + "..."
+    ));
+
+    auto aliveFlag = m_AppAliveFlag;
+    std::string appVer = PROYECTHOR_VERSION_STRING;
+
+    std::thread([this, aliveFlag, pluginCopy, actionCopy, args, appVer]() {
+        auto result = ProyecThor::Core::PluginManager::ExecuteAction(
+            pluginCopy, actionCopy, args, appVer, 45
+        );
+        slint::invoke_from_event_loop([this, aliveFlag, name = pluginCopy.name, result = std::move(result)]() {
+            if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+            m_PluginRunning.store(false);
+            ApplyPluginHostResult(name, result);
+        });
+    }).detach();
 }
 
 } // namespace ProyecThor::SlintUI

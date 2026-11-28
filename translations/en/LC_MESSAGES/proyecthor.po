@@ -1173,3 +1173,144 @@ msgstr "Voice"
 
 msgid "Voz / Pred."
 msgstr "Voice / Default"
+
+msgid "Extensiones y Plugins"
+msgstr "Extensions & Plugins"
+
+msgid "Escanear Bibliotecas y Plugins"
+msgstr "Scan Libraries & Plugins"
+
+msgid "Toolbar y Extensiones"
+msgstr "Toolbar & Extensions"
+
+msgid "EXTENSIONES (PLUGINS) EN LA TOOLBAR"
+msgstr "EXTENSIONS (PLUGINS) IN TOOLBAR"
+
+msgid "Activa el interruptor de cualquier plugin para mostrarlo como su propio botón circular en la barra superior. Carpeta de usuario: "
+msgstr "Toggle any plugin switch to pin it as its own circular button in the top toolbar. User folder: "
+
+msgid "Plugins detectados sin recompilar"
+msgstr "Plugins detected without recompiling"
+
+msgid "Copia carpetas con plugin.json o scripts (.py/.js/.sh) en tu carpeta de plugins."
+msgstr "Drop folders with plugin.json or scripts (.py/.js/.sh) into your plugins folder."
+
+msgid "Re-escanear"
+msgstr "Rescan"
+
+msgid "Abrir Carpeta"
+msgstr "Open Folder"
+
+msgid "No hay plugins instalados todavía. Abre la carpeta de plugins o revisa docs/PLUGINS.md."
+msgstr "No plugins installed yet. Open the plugins folder or check docs/PLUGINS.md."
+
+msgid "Abrir Centro de Extensiones y Plugins"
+msgstr "Open Extensions & Plugins Hub"
+
+msgid "Ejecuta acciones de tus plugins, consulta su consola en vivo y la guía para crear nuevos plugins"
+msgstr "Run plugin actions, inspect live console output and view the plugin creation guide"
+
+msgid "BOTONES DE BIBLIOTECA Y CAPTURA"
+msgstr "LIBRARY & CAPTURE BUTTONS"
+
+msgid "El botón de Ajustes, Salida Público y Borrar Todo permanecen siempre visibles por seguridad en vivo."
+msgstr "Settings, Audience Live and Clear All remain visible for live safety."
+
+msgid "Documentos y Navegador Web"
+msgstr "Documents & Web Browser"
+
+msgid "BOTONES DE DISEÑO, SISTEMA Y SALIDA"
+msgstr "DESIGN, SYSTEM & OUTPUT BUTTONS"
+
+msgid "Centro de Redes (LAN, Smart TV, Chat, Celular)"
+msgstr "Network Hub (LAN, Smart TV, Chat, Mobile)"
+
+msgid "Botón Centro de Extensiones (Plugins)"
+msgstr "Extensions Hub Button (Plugins)"
+
+msgid "Matriz Multi-Pantalla y Salas"
+msgstr "Multi-Screen Matrix & Rooms"
+
+msgid "Modo de Escalado / FSR"
+msgstr "Scaling Mode / FSR"
+
+msgid "Congelar Salida (Freeze)"
+msgstr "Freeze Output"
+
+msgid "Stage Display"
+msgstr "Stage Display"
+
+msgid "Restaurar botones por defecto"
+msgstr "Restore default buttons"
+
+msgid "Vuelve a mostrar todos los botones estándar en la barra superior"
+msgstr "Show all standard buttons in the top toolbar again"
+
+msgid "Restaurar"
+msgstr "Restore"
+
+msgid "En Toolbar: Visible"
+msgstr "In Toolbar: Shown"
+
+msgid "Mostrar en Toolbar"
+msgstr "Show in Toolbar"
+
+msgid "Ejecutando..."
+msgstr "Running..."
+
+msgid "detectados • Sin recompilar • Coloca tus plugins en plugins/"
+msgstr "detected • Zero recompile • Place plugins in plugins/"
+
+msgid "Toolbar"
+msgstr "Toolbar"
+
+msgid "Ver Plugin"
+msgstr "View Plugin"
+
+msgid "Cómo crear"
+msgstr "How to create"
+
+msgid "PLUGINS INSTALADOS"
+msgstr "INSTALLED PLUGINS"
+
+msgid "No se encontraron plugins."
+msgstr "No plugins found."
+
+msgid "Añade carpetas o scripts en tu carpeta de plugins y pulsa Re-escanear."
+msgstr "Add folders or scripts to your plugins folder and click Rescan."
+
+msgid "Cómo crear e instalar plugins sin recompilar"
+msgstr "How to create & install plugins without recompiling"
+
+msgid "Cualquier persona puede extender ProyecThor escribiendo un script simple en Python, Node.js, Bash o un ejecutable. Solo coloca tu carpeta en el directorio de plugins y pulsa Re-escanear."
+msgstr "Anyone can extend ProyecThor with a simple Python, Node.js, Bash script or binary. Just place your folder inside the plugins directory and click Rescan."
+
+msgid "1. Carpeta donde detecta tus plugins automáticamente:"
+msgstr "1. Folder automatically scanned for plugins:"
+
+msgid "2. Crea una carpeta (ej. mi_plugin/) con plugin.json:"
+msgstr "2. Create a folder (e.g. my_plugin/) with plugin.json:"
+
+msgid "3. Tu script imprime JSON en stdout para controlar ProyecThor:"
+msgstr "3. Print JSON to stdout to control ProyecThor:"
+
+msgid "ACCIONES DISPONIBLES"
+msgstr "AVAILABLE ACTIONS"
+
+msgid "Ejecutando plugin..."
+msgstr "Running plugin..."
+
+msgid "Salida del Plugin (OK)"
+msgstr "Plugin Output (OK)"
+
+msgid "Salida del Plugin (Error)"
+msgstr "Plugin Output (Error)"
+
+msgid "Consola del Plugin"
+msgstr "Plugin Console"
+
+msgid "Reproducir Stream"
+msgstr "Play Stream"
+
+msgid "Ejecuta una acción arriba para ver el resultado aquí."
+msgstr "Run an action above to see the output here."

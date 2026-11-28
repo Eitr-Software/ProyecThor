@@ -1,6 +1,7 @@
 import { ScrollView, Slider, LineEdit } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { GlassButton } from "components.slint";
+import { ToolbarConfig, PluginListItem, PluginIcons } from "plugin_types.slint";
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  PROYECTHOR — AJUSTES ESTILO APPLE (Full-Screen, Secciones, Animaciones
@@ -372,6 +373,97 @@ component AppleSwitchRow inherits Rectangle {
             root.checked = !root.checked;
             root.toggled(root.checked);
         }
+    }
+}
+
+// ── Switch controlado externamente (para ToolbarConfig y Plugins reactivos) ──
+component ControlledSwitchRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle: "";
+    in property <image>  icon;
+    in property <bool>   has-icon: false;
+    in property <color>  badge-color: #06b6d4;
+    in property <color>  active-color: #34c759;
+    in property <bool>   checked: false;
+    callback toggled(bool);
+
+    min-height: root.subtitle == "" ? 48px : 58px;
+    background: ta.pressed
+        ? Theme.bg-surface-2.transparentize(0.30)
+        : (ta.has-hover ? Theme.bg-surface-2.transparentize(0.55) : transparent);
+    animate background { duration: 150ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        spacing: 12px;
+        alignment: space-between;
+
+        if root.has-icon : Rectangle {
+            width: 28px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            AppleSquircleIcon {
+                icon: root.icon;
+                badge-color: root.badge-color;
+                box-size: 28px;
+                icon-size: 14px;
+                hovered: ta.has-hover;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.subtitle != "" : Text {
+                text: root.subtitle;
+                color: Theme.text-muted;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+
+        Rectangle {
+            width: 46px;
+            height: 26px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 13px;
+            background: root.checked ? root.active-color : Theme.bg-surface-2;
+            border-width: 1px;
+            border-color: root.checked ? root.active-color.brighter(0.15) : Theme.border-medium;
+            animate background   { duration: 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            animate border-color { duration: 200ms; easing: ease-out; }
+
+            Rectangle {
+                property <length> knob-w: ta.pressed ? 24px : 20px;
+                width: self.knob-w;
+                height: 20px;
+                border-radius: 10px;
+                x: root.checked ? (parent.width - self.knob-w - 3px) : 3px;
+                y: 3px;
+                background: #ffffff;
+                drop-shadow-blur: 5px;
+                drop-shadow-color: #00000044;
+                drop-shadow-offset-y: 1px;
+                animate x     { duration: 210ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                animate width { duration: 120ms; easing: ease-out; }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
     }
 }
 
@@ -876,12 +968,29 @@ export component AppleSettingsView inherits Rectangle {
     in property <string> debug-paths: "";
     in property <string> update-status: "";
 
+    // Toolbar personalizable & Plugins instalados
+    in property <ToolbarConfig>    toolbar-config: {
+        show-hub: true, show-songs: true, show-bible: true, show-media: true,
+        show-music: true, show-docs: true, show-capture: true, show-design: true,
+        show-tiles: true, show-network: true, show-scan: true, show-extensions: true,
+        show-help: true, show-debug: true, show-kofi: true, show-screens: true,
+        show-scale: true, show-freeze: true, show-stage: true,
+    };
+    in property <[PluginListItem]> installed-plugins: [];
+    in property <string>           user-plugins-dir: "";
+
     // ── Estado interno de navegación y vista previa ──
-    in-out property <int> active-section: 0;   // 0=Apariencia, 1=Pantalla, 2=Rendimiento, 3=Biblioteca, 4=Sistema, 5=Actualizaciones
+    in-out property <int> active-section: 0;   // 0=Apariencia, 1=Pantalla, 2=Rendimiento, 3=Biblioteca, 4=Sistema, 5=Actualizaciones, 6=Preferencias, 7=Toolbar y Extensiones
     in-out property <int> theme-filter: 0;     // 0=Todos (14), 1=Oscuros (12), 2=Claros (2)
     in-out property <int> hovered-theme-idx: -1;
 
     // ── Callbacks hacia MainWindow / C++ ──
+    callback toolbar-item-toggled(string, bool);
+    callback reset-toolbar-defaults();
+    callback toggle-plugin-toolbar(string, bool);
+    callback scan-plugins();
+    callback open-plugins-folder();
+    callback open-plugin-in-tab(string);
     callback theme-selected(int);
     callback scale-mode-changed(int);
     callback output-res-changed(int);
@@ -1062,6 +1171,14 @@ export component AppleSettingsView inherits Rectangle {
                                 active: root.active-section == 0;
                                 clicked => { root.active-section = 0; }
                             }
+                            AppleSidebarItem {
+                                label: @tr("Toolbar y Extensiones");
+                                icon: @image-url("icons/puzzle.svg");
+                                badge-color: #06b6d4;
+                                pill-text: root.installed-plugins.length > 0 ? ("" + root.installed-plugins.length) : "";
+                                active: root.active-section == 7;
+                                clicked => { root.active-section = 7; }
+                            }
                         }
 
                         // Grupo 2: Proyección y Hardware
@@ -1238,6 +1355,7 @@ export component AppleSettingsView inherits Rectangle {
                                     : root.active-section == 3 ? @image-url("icons/folder.svg")
                                     : root.active-section == 4 ? @image-url("icons/terminal.svg")
                                     : root.active-section == 5 ? @image-url("icons/refresh.svg")
+                                    : root.active-section == 7 ? @image-url("icons/puzzle.svg")
                                     : @image-url("icons/globe.svg");
                                 badge-color: root.active-section == 0 ? #8b5cf6
                                            : root.active-section == 1 ? #007aff
@@ -1245,6 +1363,7 @@ export component AppleSettingsView inherits Rectangle {
                                            : root.active-section == 3 ? #ff9500
                                            : root.active-section == 4 ? #64748b
                                            : root.active-section == 5 ? #ff2d55
+                                           : root.active-section == 7 ? #06b6d4
                                            : #5ac8fa;
                             }
                         }
@@ -1259,6 +1378,7 @@ export component AppleSettingsView inherits Rectangle {
                                     : root.active-section == 3 ? "Biblioteca y Música"
                                     : root.active-section == 4 ? "Sistema y Diagnóstico"
                                     : root.active-section == 5 ? "Actualizaciones y Acerca de"
+                                    : root.active-section == 7 ? "Toolbar y Extensiones"
                                     : "Preferencias de Usuario";
                                 color: Theme.text-primary;
                                 font-size: 18px;
@@ -1271,6 +1391,7 @@ export component AppleSettingsView inherits Rectangle {
                                     : root.active-section == 3 ? "Carpetas locales de música, escaneo rápido e importación directa de medios."
                                     : root.active-section == 4 ? "Telemetría en vivo, herramientas de red y accesos de diagnóstico."
                                     : root.active-section == 5 ? "Comprobación de nuevas versiones desde GitHub Releases."
+                                    : root.active-section == 7 ? "Administra qué botones y extensiones (plugins) aparecen en la barra superior."
                                     : "Idioma de la interfaz y preferencias personales de la aplicación.";
                                 color: Theme.text-muted;
                                 font-size: 11.5px;
@@ -1303,6 +1424,7 @@ export component AppleSettingsView inherits Rectangle {
                                           : root.active-section == 3 ? #ff9500
                                           : root.active-section == 4 ? #38bdf8
                                           : root.active-section == 5 ? #ff2d55
+                                          : root.active-section == 7 ? #06b6d4
                                           : #5ac8fa;
                                 animate background { duration: 200ms; }
                             }
@@ -1313,6 +1435,7 @@ export component AppleSettingsView inherits Rectangle {
                                     : root.active-section == 3 ? (root.music-scan-folders.length + " carpetas extra")
                                     : root.active-section == 4 ? ("CPU " + root.debug-cpu-text + " • " + root.debug-ram-text)
                                     : root.active-section == 5 ? ("v" + root.app-version)
+                                    : root.active-section == 7 ? (root.installed-plugins.length + " plugins")
                                     : (root.ui-language == "en" ? "English" : "Español");
                                 color: Theme.text-secondary;
                                 font-size: 11px;
@@ -2842,6 +2965,244 @@ export component AppleSettingsView inherits Rectangle {
                                     AppleSegmentOption { label: "English"; sublabel: "Inglés";  horizontal-stretch: 1; active: root.ui-language == "en"; clicked => { root.ui-language = "en"; root.language-changed("en"); } }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // ═════════════════════════════════════════════════════════════
+                //  SECCIÓN 7: BARRA SUPERIOR (TOOLBAR) Y EXTENSIONES (PLUGINS)
+                // ═════════════════════════════════════════════════════════════
+                AppleSectionPane {
+                    active: root.active-section == 7;
+
+                    // ── Plugins detectados que pueden fijarse como botón propio en la Toolbar ──
+                    AppleInsetGroup {
+                        header: @tr("EXTENSIONES (PLUGINS) EN LA TOOLBAR");
+                        footer: @tr("Activa el interruptor de cualquier plugin para mostrarlo como su propio botón circular en la barra superior. Carpeta de usuario: ") + root.user-plugins-dir;
+
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-top: 12px;
+                            padding-bottom: 10px;
+                            alignment: space-between;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text { text: @tr("Plugins detectados sin recompilar"); color: Theme.text-primary; font-size: 13px; font-weight: 700; }
+                                Text { text: @tr("Copia carpetas con plugin.json o scripts (.py/.js/.sh) en tu carpeta de plugins."); color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                GlassButton {
+                                    label: @tr("Re-escanear");
+                                    icon: @image-url("icons/refresh.svg");
+                                    has-icon: true;
+                                    compact: true;
+                                    clicked => { root.scan-plugins(); }
+                                }
+                                GlassButton {
+                                    label: @tr("Abrir Carpeta");
+                                    icon: @image-url("icons/folder.svg");
+                                    has-icon: true;
+                                    compact: true;
+                                    primary: true;
+                                    clicked => { root.open-plugins-folder(); }
+                                }
+                            }
+                        }
+
+                        AppleDivider {}
+
+                        if root.installed-plugins.length == 0 : HorizontalLayout {
+                            padding: 16px;
+                            Text {
+                                text: @tr("No hay plugins instalados todavía. Abre la carpeta de plugins o revisa docs/PLUGINS.md.");
+                                color: Theme.text-muted;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        for plg[pidx] in root.installed-plugins : VerticalLayout {
+                            if pidx > 0 : AppleDivider {}
+                            ControlledSwitchRow {
+                                title: plg.name + "  (v" + plg.version + ")";
+                                subtitle: plg.source-tag + " • " + plg.description;
+                                icon: PluginIcons.resolve(plg.icon-name);
+                                has-icon: true;
+                                badge-color: plg.accent;
+                                active-color: plg.accent;
+                                checked: plg.show-in-toolbar;
+                                toggled(v) => { root.toggle-plugin-toolbar(plg.id, v); }
+                            }
+                        }
+
+                        AppleDivider {}
+
+                        AppleActionRow {
+                            title: @tr("Abrir Centro de Extensiones y Plugins");
+                            subtitle: @tr("Ejecuta acciones de tus plugins, consulta su consola en vivo y la guía para crear nuevos plugins");
+                            icon: @image-url("icons/puzzle.svg");
+                            badge-color: #06b6d4;
+                            trailing-label: @tr("Abrir");
+                            clicked => { root.navigate-to-tab(16); }
+                        }
+                    }
+
+                    // ── Botones de Biblioteca y Captura en la Toolbar ──
+                    AppleInsetGroup {
+                        header: @tr("BOTONES DE BIBLIOTECA Y CAPTURA");
+                        footer: @tr("El botón de Ajustes, Salida Público y Borrar Todo permanecen siempre visibles por seguridad en vivo.");
+
+                        ControlledSwitchRow {
+                            title: @tr("Biblioteca (Resumen General)");
+                            icon: @image-url("icons/folder.svg"); has-icon: true; badge-color: #38bdf8;
+                            checked: root.toolbar-config.show-hub;
+                            toggled(v) => { root.toolbar-item-toggled("hub", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Canciones y Letras");
+                            icon: @image-url("icons/music.svg"); has-icon: true; badge-color: #38bdf8;
+                            checked: root.toolbar-config.show-songs;
+                            toggled(v) => { root.toolbar-item-toggled("songs", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Biblia");
+                            icon: @image-url("icons/book.svg"); has-icon: true; badge-color: #fbbf24;
+                            checked: root.toolbar-config.show-bible;
+                            toggled(v) => { root.toolbar-item-toggled("bible", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Multimedia (Videos e Imágenes)");
+                            icon: @image-url("icons/film.svg"); has-icon: true; badge-color: #ec4899;
+                            checked: root.toolbar-config.show-media;
+                            toggled(v) => { root.toolbar-item-toggled("media", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Música y Audio");
+                            icon: @image-url("icons/headphones.svg"); has-icon: true; badge-color: #22c55e;
+                            checked: root.toolbar-config.show-music;
+                            toggled(v) => { root.toolbar-item-toggled("music", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Documentos y Navegador Web");
+                            icon: @image-url("icons/file_text.svg"); has-icon: true; badge-color: #a78bfa;
+                            checked: root.toolbar-config.show-docs;
+                            toggled(v) => { root.toolbar-item-toggled("docs", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Capturadora HDMI / Cámara");
+                            icon: @image-url("icons/camera.svg"); has-icon: true; badge-color: #f97316;
+                            checked: root.toolbar-config.show-capture;
+                            toggled(v) => { root.toolbar-item-toggled("capture", v); }
+                        }
+                    }
+
+                    // ── Botones de Diseño, Sistema y Salida ──
+                    AppleInsetGroup {
+                        header: @tr("BOTONES DE DISEÑO, SISTEMA Y SALIDA");
+
+                        ControlledSwitchRow {
+                            title: @tr("Estilos, Shaders, Transiciones y Pads");
+                            icon: @image-url("icons/palette.svg"); has-icon: true; badge-color: #a855f7;
+                            checked: root.toolbar-config.show-design;
+                            toggled(v) => { root.toolbar-item-toggled("design", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Tiles (Pantalla Dividida)");
+                            icon: @image-url("icons/columns.svg"); has-icon: true; badge-color: #3b82f6;
+                            checked: root.toolbar-config.show-tiles;
+                            toggled(v) => { root.toolbar-item-toggled("tiles", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Centro de Redes (LAN, Smart TV, Chat, Celular)");
+                            icon: @image-url("icons/wifi.svg"); has-icon: true; badge-color: #10b981;
+                            checked: root.toolbar-config.show-network;
+                            toggled(v) => { root.toolbar-item-toggled("network", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Escanear Bibliotecas y Plugins");
+                            icon: @image-url("icons/refresh.svg"); has-icon: true; badge-color: #2dd4bf;
+                            checked: root.toolbar-config.show-scan;
+                            toggled(v) => { root.toolbar-item-toggled("scan", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Botón Centro de Extensiones (Plugins)");
+                            icon: @image-url("icons/puzzle.svg"); has-icon: true; badge-color: #06b6d4;
+                            checked: root.toolbar-config.show-extensions;
+                            toggled(v) => { root.toolbar-item-toggled("extensions", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Ayuda, Soporte y Comunidad");
+                            icon: @image-url("icons/help.svg"); has-icon: true; badge-color: #60a5fa;
+                            checked: root.toolbar-config.show-help;
+                            toggled(v) => { root.toolbar-item-toggled("help", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Consola Debug y Diagnóstico");
+                            icon: @image-url("icons/terminal.svg"); has-icon: true; badge-color: #f87171;
+                            checked: root.toolbar-config.show-debug;
+                            toggled(v) => { root.toolbar-item-toggled("debug", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Donar en Ko-fi");
+                            icon: @image-url("icons/coffee.svg"); has-icon: true; badge-color: #ff5e5b;
+                            checked: root.toolbar-config.show-kofi;
+                            toggled(v) => { root.toolbar-item-toggled("kofi", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Matriz Multi-Pantalla y Salas");
+                            icon: @image-url("icons/layers.svg"); has-icon: true; badge-color: #38bdf8;
+                            checked: root.toolbar-config.show-screens;
+                            toggled(v) => { root.toolbar-item-toggled("screens", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Modo de Escalado / FSR");
+                            icon: @image-url("icons/maximize.svg"); has-icon: true; badge-color: #c084fc;
+                            checked: root.toolbar-config.show-scale;
+                            toggled(v) => { root.toolbar-item-toggled("scale", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Congelar Salida (Freeze)");
+                            icon: @image-url("icons/snowflake.svg"); has-icon: true; badge-color: #38bdf8;
+                            checked: root.toolbar-config.show-freeze;
+                            toggled(v) => { root.toolbar-item-toggled("freeze", v); }
+                        }
+                        AppleDivider {}
+                        ControlledSwitchRow {
+                            title: @tr("Stage Display");
+                            icon: @image-url("icons/monitor.svg"); has-icon: true; badge-color: #f59e0b;
+                            checked: root.toolbar-config.show-stage;
+                            toggled(v) => { root.toolbar-item-toggled("stage", v); }
+                        }
+                        AppleDivider {}
+                        AppleActionRow {
+                            title: @tr("Restaurar botones por defecto");
+                            subtitle: @tr("Vuelve a mostrar todos los botones estándar en la barra superior");
+                            icon: @image-url("icons/refresh.svg");
+                            badge-color: #64748b;
+                            trailing-label: @tr("Restaurar");
+                            clicked => { root.reset-toolbar-defaults(); }
                         }
                     }
                 }

@@ -1,0 +1,51 @@
+{
+  "id": "ejemplo_saludo",
+  "name": "Saludos & Avisos Rápidos (Plantilla)",
+  "version": "1.0.0",
+  "author": "Comunidad ProyecThor",
+  "description": "Plugin de ejemplo sin dependencias externas. Muestra cómo proyectar texto en vivo, enviar alertas y aparecer como botón propio en la toolbar sin recompilar ProyecThor.",
+  "icon": "star",
+  "accent": "#38bdf8",
+  "show_in_toolbar": true,
+  "entrypoint": "saludo.py",
+  "actions": [
+    {
+      "id": "proyectar_saludo",
+      "name": "Proyectar Mensaje en Vivo",
+      "description": "Envía un mensaje de bienvenida o anuncio directo a las pantallas activas",
+      "args": [
+        {
+          "name": "mensaje",
+          "label": "Mensaje principal",
+          "placeholder": "Ej. ¡Bienvenidos a nuestra reunión!",
+          "default": "¡Bienvenidos!"
+        },
+        {
+          "name": "referencia",
+          "label": "Subtítulo / Referencia (opcional)",
+          "placeholder": "Ej. Servicio Dominical",
+          "default": "ProyecThor Plugin"
+        }
+      ]
+    },
+    {
+      "id": "enviar_alerta",
+      "name": "Enviar Alerta Rápida",
+      "description": "Muestra un aviso en la barra de alertas de la pantalla público",
+      "args": [
+        {
+          "name": "texto",
+          "label": "Texto de alerta",
+          "placeholder": "Ej. Vehículo patente AB-123-CD mal estacionado",
+          "default": ""
+        }
+      ]
+    },
+    {
+      "id": "info_entorno",
+      "name": "Ver Entorno de ProyecThor",
+      "description": "Muestra las variables de entorno que ProyecThor entrega a los plugins",
+      "args": []
+    }
+  ]
+}

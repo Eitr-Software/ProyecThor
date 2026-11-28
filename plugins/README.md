@@ -1,15 +1,25 @@
-# Carpeta de Plugins de ProyecThor
+# Carpeta de Plugins / Extensiones de ProyecThor (UI Slint)
 
-Esta carpeta contiene los plugins y extensiones instalados en ProyecThor.
+Esta carpeta contiene los plugins incluidos por defecto en **ProyecThor**.  
+Los plugins funcionan **sin recompilar ProyecThor**: cualquier usuario puede añadir o crear extensiones en Python, Node.js, Bash o ejecutables nativos y activarlas como botón en la barra superior (Toolbar).
 
-## ¿Cómo añadir un plugin?
+## ¿Dónde instalar plugins propios?
 
-1. **Arrastra y suelta** cualquier archivo o carpeta directamente en esta carpeta (`plugins/`) o sobre la ventana de ProyecThor.
-2. Formatos soportados:
-   - **Carpetas con `plugin.json`**: Plugins completos con manifiesto, metadatos, acciones personalizadas y ejecutable.
-   - **Scripts individuales (`.py`, `.sh`, `.bat`)**: ProyecThor los detecta automáticamente y genera una interfaz de ejecución en el panel de Plugins.
-   - **Binarios ejecutables**: Herramientas nativas ejecutables con interfaz de terminal en vivo.
+Coloca tus carpetas de plugin (o scripts sueltos) en tu carpeta de usuario para que se conserven al actualizar ProyecThor:
 
-## Plugins incluidos por defecto
+- **Linux:** `~/.local/share/ProyecThor/plugins/`
+- **Windows:** `%APPDATA%\ProyecThor\plugins\`
+- **macOS:** `~/Library/Application Support/ProyecThor/plugins/`
 
-- `ytdlp/`: Gestor de YouTube y transmisiones mediante `yt-dlp`. Permite resolver enlaces de video directos para reproducir en VLC y extraer subtítulos como letras de canciones.
+Luego pulsa **Re-escanear** en **Extensiones** (o **Ajustes → Toolbar y Extensiones → Abrir Carpeta**).
+
+## Guía completa para desarrolladores
+
+Consulta la documentación completa paso a paso (estructura de `plugin.json`, iconos, botones en la toolbar y protocolo JSON para proyectar texto, alertas, streams y letras) en:
+
+👉 **[`docs/PLUGINS.md`](../docs/PLUGINS.md)**
+
+## Plugins incluidos
+
+- `ejemplo_saludo/` — Plantilla oficial sin dependencias (proyecta mensajes, alertas y se muestra en la toolbar).
+- `ytdlp/` — Integración con `yt-dlp` para resolver streams de video y extraer subtítulos como canciones.

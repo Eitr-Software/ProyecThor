@@ -17,6 +17,7 @@
 #include "FrameEncodeWorker.h"
 #include "SmartTvCaster.h"
 #include "ChatMessageStore.h"
+#include "PluginManager.h"
 #include "BibleTypes.h"
 #include <map>
 
@@ -524,6 +525,23 @@ private:
     void LoadPersistedState();
     void SavePersistedState();
 
+    // Extensions / Plugins & Customizable Toolbar
+    static ToolbarConfig DefaultToolbarConfig();
+    void ApplyToolbarConfigToUi();
+    void ToggleToolbarItem(const std::string& key, bool visible);
+    void ResetToolbarDefaults();
+    void ScanPluginsAndRefresh();
+    void RefreshPluginModels();
+    void SelectPlugin(int index);
+    void OpenPluginById(const std::string& pluginId);
+    bool IsPluginShownInToolbar(const ProyecThor::Core::PluginInfo& p) const;
+    void TogglePluginInToolbar(const std::string& pluginId, bool visible);
+    void RunPluginActionAsync(const std::string& pluginId, const std::string& actionId,
+                              const std::string& a0, const std::string& a1, const std::string& a2);
+    void ApplyPluginHostResult(const std::string& pluginName, const ProyecThor::Core::PluginExecResult& res);
+    void ProjectPluginStreamUrl(const std::string& url);
+    void OpenPluginsFolder();
+
     // Updater & Tick
     void CheckGitHubUpdatesAsync();
     void OnTick();
@@ -621,6 +639,16 @@ private:
     std::shared_ptr<slint::VectorModel<ScreenMatrixItem>>    m_ScreenMatrixModel;
     std::shared_ptr<slint::VectorModel<float>>               m_MusicLiveWaveModel;
     std::shared_ptr<slint::VectorModel<float>>               m_MusicTrackWaveModel;
+    std::shared_ptr<slint::VectorModel<PluginListItem>>      m_PluginsModel;
+    std::shared_ptr<slint::VectorModel<PluginActionItem>>    m_PluginActionsModel;
+    std::shared_ptr<slint::VectorModel<ToolbarPluginButton>> m_ToolbarPluginsModel;
+
+    // Extensions / Plugins & Toolbar customization state
+    ProyecThor::Core::PluginManager           m_PluginManager;
+    ToolbarConfig                             m_ToolbarConfig{};
+    std::unordered_map<std::string, bool>     m_PluginToolbarOverrides; // plugin_id -> show_in_toolbar
+    int                                       m_SelectedPluginIdx = -1;
+    std::atomic<bool>                         m_PluginRunning{false};
 
     std::mutex                             m_SpectrumMutex;
     std::vector<std::array<float, 12>>     m_TrackSpectrumFrames; // Real 20Hz (50ms) 12-band FFT spectrum of current song

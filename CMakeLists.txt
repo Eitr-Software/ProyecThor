@@ -305,6 +305,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/PluginManager.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp
@@ -324,6 +325,7 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/core/ChatMessageStore.cpp
                 src/core/OSCSender.cpp
                 src/core/SmartTvCaster.cpp
+                src/core/PluginManager.cpp
                 src/vendor/qrcodegen/qrcodegen.cpp
                 src/vendor/stb/stb_image_write_impl.cpp
                 src/vendor/stb/stb_image_impl.cpp
@@ -467,6 +469,20 @@ if(PROYECTHOR_BUILD_SLINT)
                     "$<TARGET_FILE_DIR:ProyecThor>"
                 COMMENT "Copiando assets/ al directorio de salida de ProyecThor"
             )
+        endif()
+
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/plugins")
+            add_custom_command(TARGET ProyecThor POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    "${CMAKE_CURRENT_SOURCE_DIR}/plugins"
+                    "$<TARGET_FILE_DIR:ProyecThor>/plugins"
+                COMMENT "Copiando plugins/ al directorio de salida de ProyecThor"
+            )
+            if(UNIX AND NOT APPLE)
+                install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/plugins"
+                    DESTINATION ${PROYECTHOR_INSTALL_DIR}
+                )
+            endif()
         endif()
     else()
         message(STATUS "Slint C++ SDK no encontrado — omitiendo target ProyecThor (usa -DPROYECTHOR_FETCH_SLINT=ON para compilar desde fuente)")

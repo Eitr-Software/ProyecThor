@@ -4,10 +4,13 @@ import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn,
 import { TopBar } from "topbar.slint";
 import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementItem } from "projector_window.slint";
 import { AppleSettingsView } from "settings_view.slint";
+import { ExtensionsView } from "extensions_view.slint";
+import { ToolbarConfig, ToolbarPluginButton, PluginListItem, PluginActionItem } from "plugin_types.slint";
 export { Theme } from "theme.slint";
 export { ProjectorWindow, StageWindow } from "projector_window.slint";
 export { SplashWindow } from "splash_window.slint";
 export { StyleScreenTarget } from "components.slint";
+export { ToolbarConfig, ToolbarPluginButton, PluginListItem, PluginActionItem } from "plugin_types.slint";
 
 export struct LibraryItem {
     title: string,
@@ -223,9 +226,43 @@ export component MainWindow inherits Window {
 
     // ── App State ──
     in-out property <int> active-tab: 13; // Opens on Biblioteca Hub
+    in-out property <int> settings-active-section: 0;
     in-out property <bool> library-menu-open: false;
     in-out property <bool> design-menu-open: false;
     in-out property <bool> net-menu-open: false;
+    in-out property <ToolbarConfig> toolbar-config: {
+        show-hub: true,
+        show-songs: true,
+        show-bible: true,
+        show-media: true,
+        show-music: true,
+        show-docs: true,
+        show-capture: true,
+        show-design: true,
+        show-tiles: true,
+        show-network: true,
+        show-scan: true,
+        show-extensions: true,
+        show-help: true,
+        show-debug: true,
+        show-kofi: true,
+        show-screens: true,
+        show-scale: true,
+        show-freeze: true,
+        show-stage: true,
+    };
+    in property <[ToolbarPluginButton]> toolbar-plugins: [];
+    in property <[PluginListItem]>      plugins: [];
+    in-out property <int>               selected-plugin-index: -1;
+    in property <PluginListItem>        selected-plugin;
+    in property <bool>                  has-selected-plugin: false;
+    in property <[PluginActionItem]>    selected-plugin-actions: [];
+    in property <bool>                  plugin-running: false;
+    in property <int>                   plugin-last-status: 0;
+    in property <string>                plugin-output: "";
+    in property <string>                plugin-last-stream-url: "";
+    in property <string>                user-plugins-dir: "";
+    in-out property <bool>              plugins-show-guide: false;
     in-out property <bool> island-prefer-music: false;
     in-out property <bool> island-expanded: false;
     in-out property <bool> island-hidden: false;
@@ -1073,6 +1110,19 @@ export component MainWindow inherits Window {
     callback item-action-rename(int, string, string);
     callback item-action-delete(int, string);
 
+    // Toolbar customization & Extensions / Plugins
+    callback toolbar-item-toggled(string, bool);
+    callback reset-toolbar-defaults();
+    callback toolbar-plugin-clicked(string);
+    callback scan-plugins();
+    callback open-plugins-folder();
+    callback copy-plugins-dir();
+    callback select-plugin(int);
+    callback toggle-plugin-toolbar(string, bool);
+    callback run-plugin-action(string, string, string, string, string);
+    callback clear-plugin-output();
+    callback project-plugin-stream(string);
+
     changed active-tab => {
         root.tab-changed(root.active-tab);
     }
@@ -1276,12 +1326,15 @@ export component MainWindow inherits Window {
             design-menu-open <=> root.design-menu-open;
             net-menu-open <=> root.net-menu-open;
             bg-scale-mode: root.bg-scale-mode;
+            toolbar-config: root.toolbar-config;
+            toolbar-plugins: root.toolbar-plugins;
             toggle-audience => { root.toggle-audience(); }
             toggle-stage => { root.toggle-stage(); }
             toggle-freeze => { root.toggle-freeze(); }
             clear-all => { root.clear-all(); }
             scan-libraries => { root.scan-libraries(); }
             open-kofi-donations => { root.open-kofi-donations(); }
+            toolbar-plugin-clicked(id) => { root.toolbar-plugin-clicked(id); }
         }
 
         // ── Main 3-Column Workspace (Full-Screen when Style Editor or Settings is active) ──
@@ -1293,7 +1346,7 @@ export component MainWindow inherits Window {
             // ═════════════════════════════════════════════════════════════════
             //  COLUMN 1: LIBRARY SIDEBAR + PANEL DE CONTENIDO (Fondos, Overlays, Estilos)
             // ═════════════════════════════════════════════════════════════════
-            if !root.is-style-editor-active && root.active-tab != 7 : VerticalLayout {
+            if !root.is-style-editor-active && root.active-tab != 7 && root.active-tab != 16 : VerticalLayout {
                 width: 306px;
                 spacing: 10px;
 
@@ -5554,9 +5607,13 @@ export component MainWindow inherits Window {
                     if root.active-tab == 7 : AppleSettingsView {
                         vertical-stretch: 1;
                         horizontal-stretch: 1;
+                        active-section <=> root.settings-active-section;
                         app-version: root.app-version;
                         logo-image: root.logo-image;
                         has-logo: root.has-logo;
+                        toolbar-config: root.toolbar-config;
+                        installed-plugins: root.plugins;
+                        user-plugins-dir: root.user-plugins-dir;
 
                         active-theme-idx <=> root.active-theme-idx;
                         bg-scale-mode <=> root.bg-scale-mode;
@@ -5629,6 +5686,12 @@ export component MainWindow inherits Window {
                         open-legacy-imgui => { root.open-legacy-imgui(); }
                         open-kofi-donations => { root.open-kofi-donations(); }
                         navigate-to-tab(t) => { root.active-tab = t; }
+                        toolbar-item-toggled(k, v) => { root.toolbar-item-toggled(k, v); }
+                        reset-toolbar-defaults => { root.reset-toolbar-defaults(); }
+                        toggle-plugin-toolbar(id, v) => { root.toggle-plugin-toolbar(id, v); }
+                        scan-plugins => { root.scan-plugins(); }
+                        open-plugins-folder => { root.open-plugins-folder(); }
+                        open-plugin-in-tab(id) => { root.toolbar-plugin-clicked(id); }
                     }
 
                     // ── Mode 8: Capturadora de Video y Cámaras (USB / HDMI / V4L2) ──
@@ -7739,6 +7802,34 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
+                    }
+
+                    // ── Mode 16: EXTENSIONES Y PLUGINS (Sin recompilar + Botones en Toolbar) ──
+                    if root.active-tab == 16 : ExtensionsView {
+                        vertical-stretch: 1;
+                        plugins: root.plugins;
+                        selected-index <=> root.selected-plugin-index;
+                        selected-plugin: root.selected-plugin;
+                        has-selected: root.has-selected-plugin;
+                        selected-actions: root.selected-plugin-actions;
+                        plugin-running: root.plugin-running;
+                        plugin-last-status: root.plugin-last-status;
+                        plugin-output: root.plugin-output;
+                        plugin-last-stream-url: root.plugin-last-stream-url;
+                        user-plugins-dir: root.user-plugins-dir;
+                        show-guide <=> root.plugins-show-guide;
+                        scan-plugins => { root.scan-plugins(); }
+                        open-plugins-folder => { root.open-plugins-folder(); }
+                        copy-plugins-dir => { root.copy-plugins-dir(); }
+                        open-toolbar-settings => {
+                            root.settings-active-section = 7;
+                            root.active-tab = 7;
+                        }
+                        select-plugin(idx) => { root.select-plugin(idx); }
+                        toggle-plugin-toolbar(id, v) => { root.toggle-plugin-toolbar(id, v); }
+                        run-plugin-action(pid, aid, a0, a1, a2) => { root.run-plugin-action(pid, aid, a0, a1, a2); }
+                        clear-plugin-output => { root.clear-plugin-output(); }
+                        project-plugin-stream(u) => { root.project-plugin-stream(u); }
                     }
                 }
                 }

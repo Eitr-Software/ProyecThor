@@ -1,0 +1,97 @@
+// ═════════════════════════════════════════════════════════════════════════════
+//  PROYECTHOR — Tipos Compartidos de Extensiones / Plugins y Toolbar Dinámica
+// ═════════════════════════════════════════════════════════════════════════════
+
+export struct ToolbarConfig {
+    show-hub: bool,
+    show-songs: bool,
+    show-bible: bool,
+    show-media: bool,
+    show-music: bool,
+    show-docs: bool,
+    show-capture: bool,
+    show-design: bool,
+    show-tiles: bool,
+    show-network: bool,
+    show-scan: bool,
+    show-extensions: bool,
+    show-help: bool,
+    show-debug: bool,
+    show-kofi: bool,
+    show-screens: bool,
+    show-scale: bool,
+    show-freeze: bool,
+    show-stage: bool,
+}
+
+export struct ToolbarPluginButton {
+    id: string,
+    name: string,
+    tooltip: string,
+    icon-name: string,
+    accent: color,
+    active: bool,
+}
+
+export struct PluginListItem {
+    id: string,
+    name: string,
+    version: string,
+    author: string,
+    description: string,
+    icon-name: string,
+    accent: color,
+    source-tag: string,
+    plugin-dir: string,
+    entrypoint: string,
+    action-count: int,
+    show-in-toolbar: bool,
+}
+
+export struct PluginActionItem {
+    id: string,
+    name: string,
+    description: string,
+    arg0-name: string,
+    arg0-label: string,
+    arg0-placeholder: string,
+    arg0-default: string,
+    arg1-name: string,
+    arg1-label: string,
+    arg1-placeholder: string,
+    arg1-default: string,
+    arg2-name: string,
+    arg2-label: string,
+    arg2-placeholder: string,
+    arg2-default: string,
+    arg-count: int,
+}
+
+export global PluginIcons {
+    public pure function resolve(name: string) -> image {
+        if (name == "globe")      { return @image-url("icons/globe.svg"); }
+        if (name == "zap")        { return @image-url("icons/zap.svg"); }
+        if (name == "terminal")   { return @image-url("icons/terminal.svg"); }
+        if (name == "music")      { return @image-url("icons/music.svg"); }
+        if (name == "film")       { return @image-url("icons/film.svg"); }
+        if (name == "book")       { return @image-url("icons/book.svg"); }
+        if (name == "bell")       { return @image-url("icons/bell.svg"); }
+        if (name == "clock")      { return @image-url("icons/clock.svg"); }
+        if (name == "star")       { return @image-url("icons/star.svg"); }
+        if (name == "sliders")    { return @image-url("icons/sliders.svg"); }
+        if (name == "layers")     { return @image-url("icons/layers.svg"); }
+        if (name == "wifi")       { return @image-url("icons/wifi.svg"); }
+        if (name == "camera")     { return @image-url("icons/camera.svg"); }
+        if (name == "folder")     { return @image-url("icons/folder.svg"); }
+        if (name == "file_text")  { return @image-url("icons/file_text.svg"); }
+        if (name == "play")       { return @image-url("icons/play.svg"); }
+        if (name == "tv")         { return @image-url("icons/tv.svg"); }
+        if (name == "monitor")    { return @image-url("icons/monitor.svg"); }
+        if (name == "chat")       { return @image-url("icons/chat.svg"); }
+        if (name == "palette")    { return @image-url("icons/palette.svg"); }
+        if (name == "headphones") { return @image-url("icons/headphones.svg"); }
+        if (name == "radio")      { return @image-url("icons/radio.svg"); }
+        if (name == "sparkles")   { return @image-url("icons/star.svg"); }
+        return @image-url("icons/puzzle.svg");
+    }
+}

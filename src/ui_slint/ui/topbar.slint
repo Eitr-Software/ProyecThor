@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { ToolbarIsland, CircleIslandButton } from "components.slint";
+import { ToolbarConfig, ToolbarPluginButton, PluginIcons } from "plugin_types.slint";
 
 export component TopBar inherits Rectangle {
     in-out property <int> active-tab: 13;
@@ -17,6 +18,43 @@ export component TopBar inherits Rectangle {
     in-out property <bool> net-menu-open: false;
     in property <int> bg-scale-mode: 0; // 0=Recortar/Llenar, 1=Estirar, 2=Original
 
+    // Visibilidad personalizable de botones de la toolbar (desde Ajustes > Toolbar y Extensiones)
+    in property <ToolbarConfig> toolbar-config: {
+        show-hub: true,
+        show-songs: true,
+        show-bible: true,
+        show-media: true,
+        show-music: true,
+        show-docs: true,
+        show-capture: true,
+        show-design: true,
+        show-tiles: true,
+        show-network: true,
+        show-scan: true,
+        show-extensions: true,
+        show-help: true,
+        show-debug: true,
+        show-kofi: true,
+        show-screens: true,
+        show-scale: true,
+        show-freeze: true,
+        show-stage: true,
+    };
+
+    // Botones dinámicos de plugins/extensiones fijados por el usuario en la toolbar
+    in property <[ToolbarPluginButton]> toolbar-plugins: [];
+
+    property <bool> has-island-1: root.toolbar-config.show-hub
+        || root.toolbar-config.show-songs
+        || root.toolbar-config.show-bible
+        || root.toolbar-config.show-media
+        || root.toolbar-config.show-music
+        || root.toolbar-config.show-docs
+        || root.toolbar-config.show-capture;
+
+    property <bool> has-island-2: root.toolbar-config.show-design
+        || root.toolbar-config.show-tiles;
+
     property <string> hover-tip: "";
 
     callback toggle-audience();
@@ -25,6 +63,7 @@ export component TopBar inherits Rectangle {
     callback clear-all();
     callback scan-libraries();
     callback open-kofi-donations();
+    callback toolbar-plugin-clicked(string);
 
     height: 54px;
     background: Theme.bg-glass;
@@ -48,20 +87,20 @@ export component TopBar inherits Rectangle {
         padding-right: 16px;
         spacing: 10px;
 
-        // ── Left Floating Islands (clearly spaced by category: Biblioteca | Diseño | Red y Sistema) ──
+        // ── Left Floating Islands (Biblioteca | Diseño | Red y Sistema | Extensiones fijadas) ──
         HorizontalLayout {
             horizontal-stretch: 0;
-            spacing: 14px;
+            spacing: 12px;
             alignment: start;
 
-            // Isla 1: Biblioteca Directa (todos los botones de acceso en 1 clic, sin menú extra) + Capturadora
-            ToolbarIsland {
+            // Isla 1: Biblioteca Directa + Capturadora
+            if root.has-island-1 : ToolbarIsland {
                 y: (parent.height - self.height) / 2;
                 HorizontalLayout {
                     padding: 3px;
                     spacing: 4px;
 
-                    CircleIslandButton {
+                    if root.toolbar-config.show-hub : CircleIslandButton {
                         icon: @image-url("icons/folder.svg");
                         tooltip: @tr("Biblioteca (Resumen General)");
                         accent-color: #38bdf8;
@@ -75,7 +114,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-songs : CircleIslandButton {
                         icon: @image-url("icons/music.svg");
                         tooltip: @tr("Canciones y Letras");
                         accent-color: #38bdf8;
@@ -89,7 +128,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-bible : CircleIslandButton {
                         icon: @image-url("icons/book.svg");
                         tooltip: @tr("Biblia");
                         accent-color: #fbbf24;
@@ -103,7 +142,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-media : CircleIslandButton {
                         icon: @image-url("icons/film.svg");
                         tooltip: @tr("Multimedia (Videos e Imágenes)");
                         accent-color: #ec4899;
@@ -117,7 +156,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-music : CircleIslandButton {
                         icon: @image-url("icons/headphones.svg");
                         tooltip: @tr("Música y Audio");
                         accent-color: #22c55e;
@@ -131,7 +170,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-docs : CircleIslandButton {
                         icon: @image-url("icons/file_text.svg");
                         tooltip: @tr("Documentos (PDF, Imágenes y Navegador Web)");
                         accent-color: #a78bfa;
@@ -145,7 +184,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-capture : CircleIslandButton {
                         icon: @image-url("icons/camera.svg");
                         tooltip: @tr("Capturadora HDMI / Cámara");
                         accent-color: #f97316;
@@ -163,21 +202,21 @@ export component TopBar inherits Rectangle {
             }
 
             // Separador visual entre Biblioteca y Diseño
-            Rectangle {
+            if root.has-island-1 && root.has-island-2 : Rectangle {
                 width: 1px;
                 height: 22px;
                 y: (parent.height - self.height) / 2;
                 background: Theme.border-subtle;
             }
 
-            // Isla 2: Estilos y Diseño (menú desplegable unificado) + Tiles (aparte)
-            ToolbarIsland {
+            // Isla 2: Estilos y Diseño + Tiles
+            if root.has-island-2 : ToolbarIsland {
                 y: (parent.height - self.height) / 2;
                 HorizontalLayout {
                     padding: 3px;
                     spacing: 4px;
 
-                    CircleIslandButton {
+                    if root.toolbar-config.show-design : CircleIslandButton {
                         icon: @image-url("icons/palette.svg");
                         tooltip: @tr("Estilos, Shaders, Transiciones y Pads");
                         accent-color: #a855f7;
@@ -190,7 +229,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-tiles : CircleIslandButton {
                         icon: @image-url("icons/columns.svg");
                         tooltip: @tr("Tiles (Pantalla Dividida)");
                         accent-color: #3b82f6;
@@ -207,22 +246,22 @@ export component TopBar inherits Rectangle {
                 }
             }
 
-            // Separador visual entre Diseño y Red / Sistema
-            Rectangle {
+            // Separador visual antes de Red / Sistema
+            if root.has-island-1 || root.has-island-2 : Rectangle {
                 width: 1px;
                 height: 22px;
                 y: (parent.height - self.height) / 2;
                 background: Theme.border-subtle;
             }
 
-            // Isla 3: Redes (menú desplegable unificado), Escanear, Ajustes, Ayuda/Novedades, Debug
+            // Isla 3: Redes, Escanear, Extensiones, Ajustes (siempre visible), Ayuda, Debug, Ko-fi
             ToolbarIsland {
                 y: (parent.height - self.height) / 2;
                 HorizontalLayout {
                     padding: 3px;
                     spacing: 4px;
 
-                    CircleIslandButton {
+                    if root.toolbar-config.show-network : CircleIslandButton {
                         icon: @image-url("icons/wifi.svg");
                         tooltip: @tr("Centro de Redes (LAN, Smart TV, Chat, Celular, Reloj, OSC)");
                         accent-color: #10b981;
@@ -235,9 +274,9 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-scan : CircleIslandButton {
                         icon: @image-url("icons/refresh.svg");
-                        tooltip: @tr("Escanear Bibliotecas (Actualización Manual)");
+                        tooltip: @tr("Escanear Bibliotecas y Plugins");
                         accent-color: #2dd4bf;
                         clicked => {
                             root.library-menu-open = false;
@@ -247,6 +286,21 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
+                    if root.toolbar-config.show-extensions : CircleIslandButton {
+                        icon: @image-url("icons/puzzle.svg");
+                        tooltip: @tr("Extensiones y Plugins");
+                        accent-color: #06b6d4;
+                        active: root.active-tab == 16;
+                        clicked => {
+                            root.library-menu-open = false;
+                            root.design-menu-open = false;
+                            root.net-menu-open = false;
+                            root.scale-menu-open = false;
+                            root.active-tab = 16;
+                        }
+                        hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+                    }
+                    // Ajustes permanece siempre accesible para administrar la barra y preferencias
                     CircleIslandButton {
                         icon: @image-url("icons/settings.svg");
                         tooltip: @tr("Ajustes y Temas");
@@ -260,7 +314,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-help : CircleIslandButton {
                         icon: @image-url("icons/help.svg");
                         tooltip: @tr("Ayuda, Soporte y Comunidad");
                         accent-color: #60a5fa;
@@ -273,7 +327,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-debug : CircleIslandButton {
                         icon: @image-url("icons/terminal.svg");
                         tooltip: @tr("Consola Debug y Diagnóstico");
                         accent-color: #f87171;
@@ -286,7 +340,7 @@ export component TopBar inherits Rectangle {
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
-                    CircleIslandButton {
+                    if root.toolbar-config.show-kofi : CircleIslandButton {
                         icon: @image-url("icons/coffee.svg");
                         tooltip: @tr("Donar en Ko-fi (ko-fi.com/vixcho)");
                         accent-color: #ff5e5b;
@@ -295,6 +349,36 @@ export component TopBar inherits Rectangle {
                             root.design-menu-open = false;
                             root.net-menu-open = false;
                             root.open-kofi-donations();
+                        }
+                        hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
+                    }
+                }
+            }
+
+            // Isla Dinámica de Plugins / Extensiones fijadas como botones en la Toolbar
+            if root.toolbar-plugins.length > 0 : Rectangle {
+                width: 1px;
+                height: 22px;
+                y: (parent.height - self.height) / 2;
+                background: Theme.border-subtle;
+            }
+            if root.toolbar-plugins.length > 0 : ToolbarIsland {
+                y: (parent.height - self.height) / 2;
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 4px;
+
+                    for ext in root.toolbar-plugins : CircleIslandButton {
+                        icon: PluginIcons.resolve(ext.icon-name);
+                        tooltip: ext.tooltip;
+                        accent-color: ext.accent;
+                        active: root.active-tab == 16 && ext.active;
+                        clicked => {
+                            root.library-menu-open = false;
+                            root.design-menu-open = false;
+                            root.net-menu-open = false;
+                            root.scale-menu-open = false;
+                            root.toolbar-plugin-clicked(ext.id);
                         }
                         hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                     }
@@ -329,7 +413,7 @@ export component TopBar inherits Rectangle {
                 padding: 3px;
                 spacing: 4px;
 
-                CircleIslandButton {
+                if root.toolbar-config.show-screens : CircleIslandButton {
                     icon: @image-url("icons/layers.svg");
                     tooltip: @tr("Matriz Multi-Pantalla y Salas (Público, LAN, Stage, Salas)");
                     accent-color: #38bdf8;
@@ -337,7 +421,7 @@ export component TopBar inherits Rectangle {
                     clicked => { root.library-menu-open = false; root.active-tab = 14; }
                     hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                 }
-                CircleIslandButton {
+                if root.toolbar-config.show-scale : CircleIslandButton {
                     icon: @image-url("icons/maximize.svg");
                     tooltip: root.bg-scale-mode == 1 ? "Escalado: Estirar (FSR)"
                            : root.bg-scale-mode == 2 ? "Escalado: Original (FSR)"
@@ -347,7 +431,7 @@ export component TopBar inherits Rectangle {
                     clicked => { root.scale-menu-open = !root.scale-menu-open; }
                     hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                 }
-                CircleIslandButton {
+                if root.toolbar-config.show-freeze : CircleIslandButton {
                     icon: @image-url("icons/snowflake.svg");
                     tooltip: root.audience-frozen ? "CONGELADO (Clic para descongelar salida)" : "Congelar Ventana Secundaria (Freeze)";
                     accent-color: #38bdf8;
@@ -363,7 +447,7 @@ export component TopBar inherits Rectangle {
                     clicked => { root.toggle-audience(); }
                     hovered-changed(h, t) => { if (h) { root.hover-tip = t; } else if (root.hover-tip == t) { root.hover-tip = ""; } }
                 }
-                CircleIslandButton {
+                if root.toolbar-config.show-stage : CircleIslandButton {
                     icon: @image-url("icons/monitor.svg");
                     tooltip: root.stage-live ? "Stage Display ON" : "Activar Stage Display";
                     accent-color: Theme.stage-amber;
