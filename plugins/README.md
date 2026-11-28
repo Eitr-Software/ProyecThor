@@ -13,11 +13,12 @@ Coloca tus carpetas de plugin (o scripts sueltos) en tu carpeta de usuario para 
 
 Luego pulsa **Re-escanear** en **Extensiones** (o **Ajustes → Toolbar y Extensiones → Abrir Carpeta**).
 
-## Guía completa para desarrolladores
+## SDK y guía oficial para crear plugins
 
-Consulta la documentación completa paso a paso (estructura de `plugin.json`, iconos, botones en la toolbar y protocolo JSON para proyectar texto, alertas, streams y letras) en:
+Todo el SDK, plantillas (Python, Node.js, Bash), validador, instalador y documentación del protocolo JSON viven en el repositorio dedicado:
 
-👉 **[`docs/PLUGINS.md`](../docs/PLUGINS.md)**
+👉 **[https://github.com/Eitr-Software/ProyecThor-Plugins](https://github.com/Eitr-Software/ProyecThor-Plugins)**  
+También tienes una copia rápida en [`docs/PLUGINS.md`](../docs/PLUGINS.md).
 
 ## Plugins incluidos
 

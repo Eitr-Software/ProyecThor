@@ -4,7 +4,7 @@
 
 ProyecThor is a high-performance, open-source multimedia playback and projection engine built in **C++** and **Slint**. Engineered for instant response, multi-layer compositing, and rock-solid stability under live production pressure in theaters, conferences, churches, and live events.
 
-[Website](https://thevixcho.github.io/ProyecThor/) &nbsp;•&nbsp; [Download Release](https://github.com/TheVixcho/ProyecThor/releases) &nbsp;•&nbsp; [Discord Community](https://discord.gg/QJ6wGHQjs6) &nbsp;•&nbsp; [Report a Bug](https://github.com/TheVixcho/ProyecThor/issues) &nbsp;•&nbsp; [Plugins & SDK](./docs/PLUGINS.md)
+[Website](https://thevixcho.github.io/ProyecThor/) &nbsp;•&nbsp; [Download Release](https://github.com/TheVixcho/ProyecThor/releases) &nbsp;•&nbsp; [Discord Community](https://discord.gg/QJ6wGHQjs6) &nbsp;•&nbsp; [Report a Bug](https://github.com/TheVixcho/ProyecThor/issues) &nbsp;•&nbsp; [Plugins SDK](https://github.com/Eitr-Software/ProyecThor-Plugins)
 
 ---
 
@@ -43,7 +43,7 @@ ProyecThor was created as a free, open-source alternative to expensive closed-so
 | **LAN & Remote Control** | Connect, trigger, and manage presentations across your local network and mobile companion app. |
 | **Live Visual Effects** | Real-time shaders and effects (vignette, blur, grain, sharpening, CRT) applied directly to output. |
 | **Built-in Media Tools** | Integrated format conversion, PDF rendering (PDFium), and audio playback. |
-| **Extensions & Plugins** | Zero-recompile dynamic plugin system (Python, Node.js, Bash, binaries) with customizable top toolbar buttons — see [`docs/PLUGINS.md`](./docs/PLUGINS.md). |
+| **Extensions & Plugins** | Zero-recompile dynamic plugin system (Python, Node.js, Bash, binaries) with customizable top toolbar buttons — see [`Eitr-Software/ProyecThor-Plugins`](https://github.com/Eitr-Software/ProyecThor-Plugins) and [`docs/PLUGINS.md`](./docs/PLUGINS.md). |
 
 ---
 
