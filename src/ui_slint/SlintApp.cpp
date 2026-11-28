@@ -4864,7 +4864,7 @@ void SlintApp::ScanSongs() {
         fs::path("assets/bin/assets/songs")
     };
     for (const auto& customDir : m_SongScanFolders) {
-        if (!customDir.empty()) dirs.emplace_back(customDir);
+        if (!customDir.empty()) dirs.emplace_back(Utf8ToFsPath(customDir));
     }
 
     std::vector<std::string> seen;
@@ -7605,11 +7605,11 @@ void SlintApp::ScanMusicTracks() {
     m_MusicScanned = true;
 
     std::vector<fs::path> dirs = {
-        fs::path(ProyecThor::GetAssetsPath()) / "audio",
-        fs::path(ProyecThor::GetAssetsPath()) / "music"
+        Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "audio",
+        Utf8ToFsPath(ProyecThor::GetAssetsPath()) / "music"
     };
     for (const auto& customDir : m_MusicScanFolders) {
-        if (!customDir.empty()) dirs.emplace_back(customDir);
+        if (!customDir.empty()) dirs.emplace_back(Utf8ToFsPath(customDir));
     }
     const std::vector<std::string> audioExts = { ".mp3", ".wav", ".flac", ".ogg", ".m4a", ".opus" };
     std::vector<std::string> seen;
