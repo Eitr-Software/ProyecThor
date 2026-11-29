@@ -3,7 +3,7 @@ import { Theme } from "theme.slint";
 import { GlassCard, GlassButton, IconButton, IslandIconButton, ItemRowActionBtn, ItemMoreBtn, SlideTile, SwitchRow, PadTile, ThemeSwatchButton, StyleGalleryCard, StyleScreenTarget, ScrubBar, SupportLinkCard } from "components.slint";
 import { TopBar } from "topbar.slint";
 import { StyledTextBlock, CustomOverlayView, OverlayCanvasView, OverlayElementItem } from "projector_window.slint";
-import { AppleSettingsView } from "settings_view.slint";
+import { AppleSettingsView, MonitorDisplayItem } from "settings_view.slint";
 import { ExtensionsView } from "extensions_view.slint";
 import { ToolbarConfig, ToolbarPluginButton, PluginListItem, PluginActionItem } from "plugin_types.slint";
 export { Theme } from "theme.slint";
@@ -11,6 +11,7 @@ export { ProjectorWindow, StageWindow } from "projector_window.slint";
 export { SplashWindow } from "splash_window.slint";
 export { StyleScreenTarget } from "components.slint";
 export { ToolbarConfig, ToolbarPluginButton, PluginListItem, PluginActionItem } from "plugin_types.slint";
+export { MonitorDisplayItem } from "settings_view.slint";
 
 export struct LibraryItem {
     title: string,
@@ -822,13 +823,19 @@ export component MainWindow inherits Window {
     callback language-changed(string);
 
     in-out property <bool> fullscreen-output: true;
+    in-out property <bool> stage-fullscreen: false;
 
-    // Selector de pantalla física para la ventana de proyección (Público).
+    // Selectores de pantalla física para las salidas de imagen (Público y Stage).
     // monitor-names: etiquetas listas para mostrar ("Pantalla 1 — 1920×1080", …).
-    // projection-monitor-idx: índice elegido; por defecto el backend prioriza
-    // la pantalla secundaria para que la ventana no se abra en la equivocada.
+    // monitor-items: metadatos completos (resolución, conector, primario) para Ajustes.
+    // projection-monitor-idx: índice elegido para Público; por defecto el backend
+    // prioriza siempre la pantalla secundaria del usuario.
     in property <[string]> monitor-names: [];
+    in property <[MonitorDisplayItem]> monitor-items: [];
     in-out property <int> projection-monitor-idx: 0;
+    in-out property <int> stage-monitor-idx: 0;
+    in property <bool> projection-monitor-auto: true;
+    in property <bool> stage-monitor-auto: true;
     in-out property <bool> enable-glass-translucency: true;
     in-out property <bool> enable-glass-sheen: true;
     in-out property <bool> enable-ambient-bg: true;
@@ -1092,8 +1099,12 @@ export component MainWindow inherits Window {
     callback performance-mode-changed(bool);
     callback preview-config-changed();
     callback fullscreen-changed(bool);
-    // El usuario eligió en qué pantalla física abrir la proyección.
+    callback stage-fullscreen-changed(bool);
+    // El usuario eligió en qué pantalla física abrir la proyección (Público o Stage).
     callback projection-monitor-changed(int);
+    callback stage-monitor-changed(int);
+    callback refresh-monitors();
+    callback reset-monitors-default();
     callback visual-effects-changed();
     callback check-github-updates();
     callback open-kofi-donations();
@@ -5631,6 +5642,14 @@ export component MainWindow inherits Window {
                         prioritize-output <=> root.prioritize-output;
                         ui-language <=> root.ui-language;
                         fullscreen-output <=> root.fullscreen-output;
+                        stage-fullscreen <=> root.stage-fullscreen;
+                        monitor-items: root.monitor-items;
+                        projection-monitor-idx <=> root.projection-monitor-idx;
+                        stage-monitor-idx <=> root.stage-monitor-idx;
+                        projection-monitor-auto: root.projection-monitor-auto;
+                        stage-monitor-auto: root.stage-monitor-auto;
+                        audience-live: root.audience-live;
+                        stage-live: root.stage-live;
                         enable-glass-translucency <=> root.enable-glass-translucency;
                         enable-glass-sheen <=> root.enable-glass-sheen;
                         enable-ambient-bg <=> root.enable-ambient-bg;
@@ -5664,6 +5683,11 @@ export component MainWindow inherits Window {
                         preview-config-changed => { root.preview-config-changed(); }
                         language-changed(c) => { root.language-changed(c); }
                         fullscreen-changed(v) => { root.fullscreen-changed(v); }
+                        stage-fullscreen-changed(v) => { root.stage-fullscreen-changed(v); }
+                        projection-monitor-changed(i) => { root.projection-monitor-changed(i); }
+                        stage-monitor-changed(i) => { root.stage-monitor-changed(i); }
+                        refresh-monitors => { root.refresh-monitors(); }
+                        reset-monitors-default => { root.reset-monitors-default(); }
                         visual-effects-changed => { root.visual-effects-changed(); }
                         tutorial-preference-changed(v) => { root.tutorial-preference-changed(v); }
                         browse-music-folder => { root.browse-music-folder(); }
@@ -7417,9 +7441,9 @@ export component MainWindow inherits Window {
 
                                             HorizontalLayout {
                                                 spacing: 6px;
-                                                // Selector de pantalla física — solo en el Público (la ventana
-                                                // real de proyección). Evita que la salida se abra en el monitor
-                                                // equivocado; por defecto prioriza la pantalla secundaria.
+                                                // Selector de pantalla física — Público (id 0) y Stage / Escenario (id 2).
+                                                // Evita que la salida se abra en el monitor equivocado; por defecto
+                                                // Público prioriza siempre la pantalla secundaria del usuario.
                                                 if scr.id == 0 && root.monitor-names.length > 1 : HorizontalLayout {
                                                     spacing: 4px;
                                                     Text {
@@ -7436,6 +7460,25 @@ export component MainWindow inherits Window {
                                                         clicked => {
                                                             root.projection-monitor-idx = midx;
                                                             root.projection-monitor-changed(midx);
+                                                        }
+                                                    }
+                                                }
+                                                if scr.id == 2 && root.monitor-names.length > 1 : HorizontalLayout {
+                                                    spacing: 4px;
+                                                    Text {
+                                                        text: @tr("Pantalla:");
+                                                        color: Theme.text-muted;
+                                                        font-size: 10.5px;
+                                                        font-weight: 700;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    for mon[midx] in root.monitor-names : GlassButton {
+                                                        label: "Pantalla " + (midx + 1);
+                                                        compact: true;
+                                                        primary: root.stage-monitor-idx == midx;
+                                                        clicked => {
+                                                            root.stage-monitor-idx = midx;
+                                                            root.stage-monitor-changed(midx);
                                                         }
                                                     }
                                                 }

@@ -569,11 +569,20 @@ private:
     bool m_StageVisible     = false;
     bool m_AudienceFrozen   = false;
 
-    // Monitores físicos detectados y pantalla elegida para la proyección.
+    // Monitores físicos detectados y pantallas elegidas para Público y Stage Display.
     std::vector<MonitorInfo> m_Monitors;
-    int                      m_ProjectionMonitorIdx = 0;
+    int                      m_ProjectionMonitorIdx        = -1;
+    std::string              m_ProjectionMonitorName;
+    bool                     m_ProjectionMonitorUserChosen = false;
+    int                      m_StageMonitorIdx             = -1;
+    std::string              m_StageMonitorName;
+    bool                     m_StageMonitorUserChosen      = false;
     void RefreshMonitorList();
-    void PositionProjectorOnSelectedMonitor();
+    void ResolveSelectedMonitors();
+    bool PositionProjectorOnSelectedMonitor(bool wantFullscreen);
+    bool PositionStageOnSelectedMonitor(bool wantFullscreen);
+    void MoveProjectorToSelectedMonitorLive();
+    void MoveStageToSelectedMonitorLive();
     int  m_BgScaleMode      = 0;
     int  m_OutputResPreset  = 1; // 0=720p, 1=1080p, 2=16:10, 3=4:3, 4=2160p
     int  m_TargetFps        = 60; // 30, 60, 120

@@ -450,13 +450,9 @@ SlintApp::SlintApp()
     LoadPersistedState();
     ApplyToolbarConfigToUi();
     ScanPluginsAndRefresh();
-    // Revalida la pantalla de proyección cargada contra los monitores reales
-    // (si el índice guardado no es válido, vuelve a la secundaria por defecto).
-    if (m_ProjectionMonitorIdx < 0 ||
-        m_ProjectionMonitorIdx >= static_cast<int>(m_Monitors.size())) {
-        m_ProjectionMonitorIdx = DefaultProjectionMonitorIndex(m_Monitors);
-    }
-    m_Main->set_projection_monitor_idx(m_ProjectionMonitorIdx);
+    // Revalida las pantallas de salida cargadas (Público y Stage) contra los
+    // monitores reales; por defecto Público usa siempre la pantalla secundaria.
+    ResolveSelectedMonitors();
     ApplyGpuAndUpscalerConfig();
     UpdatePlayerRenderSize();
     m_Player.SetScaleMode(m_BgScaleMode);
@@ -951,6 +947,9 @@ void SlintApp::BindCallbacks() {
         ProjectSlide(prev);
     });
     m_Main->on_toggle_stage([this]() { ToggleStageWindow(); });
+    m_Stage->on_close_requested([this]() {
+        if (m_StageVisible) ToggleStageWindow();
+    });
     m_Main->on_toggle_freeze([this]() { ToggleFreeze(); });
     m_Main->on_scale_mode_changed([this](int mode) { ApplyScalingMode(mode); });
     m_Main->on_output_res_changed([this](int preset) { ApplyOutputResolution(preset); });
@@ -1693,28 +1692,88 @@ void SlintApp::BindCallbacks() {
     });
     m_Main->on_fullscreen_changed([this](bool fs) {
         if (m_ProjectorVisible) {
-            m_Projector->window().set_fullscreen(fs);
+            if (fs) {
+                MoveProjectorToSelectedMonitorLive();
+            } else {
+                m_Projector->window().set_fullscreen(false);
+                PositionProjectorOnSelectedMonitor(false);
+            }
+        }
+        SavePersistedState();
+    });
+    m_Main->on_stage_fullscreen_changed([this](bool fs) {
+        if (m_StageVisible) {
+            if (fs) {
+                MoveStageToSelectedMonitorLive();
+            } else {
+                m_Stage->window().set_fullscreen(false);
+                PositionStageOnSelectedMonitor(false);
+            }
         }
         SavePersistedState();
     });
     m_Main->on_projection_monitor_changed([this](int idx) {
         if (idx < 0 || idx >= static_cast<int>(m_Monitors.size())) return;
-        m_ProjectionMonitorIdx = idx;
-        // Si la proyección ya está abierta, muévela al monitor elegido ahora.
-        if (m_ProjectorVisible) {
-            const bool wantFs = m_Main->get_fullscreen_output();
-            if (wantFs) m_Projector->window().set_fullscreen(false);
-            PositionProjectorOnSelectedMonitor();
-            if (wantFs) {
-                slint::ComponentWeakHandle<ProjectorWindow> weakProj(m_Projector);
-                slint::Timer::single_shot(std::chrono::milliseconds(60), [weakProj]() {
-                    if (auto locked = weakProj.lock()) {
-                        (*locked)->window().set_fullscreen(true);
-                        (*locked)->invoke_focus_window();
-                    }
-                });
+        m_ProjectionMonitorIdx        = idx;
+        m_ProjectionMonitorName       = m_Monitors[idx].name;
+        m_ProjectionMonitorUserChosen = true;
+        m_Main->set_projection_monitor_idx(m_ProjectionMonitorIdx);
+        m_Main->set_projection_monitor_auto(false);
+        // Si Stage está en modo automático, re-evalúa para evitar solaparlo con Público si hay otra pantalla libre.
+        if (!m_StageMonitorUserChosen) {
+            int oldStage = m_StageMonitorIdx;
+            ResolveSelectedMonitors();
+            if (m_StageVisible && m_StageMonitorIdx != oldStage) {
+                MoveStageToSelectedMonitorLive();
             }
         }
+        if (m_ProjectorVisible) {
+            MoveProjectorToSelectedMonitorLive();
+        }
+        SavePersistedState();
+    });
+    m_Main->on_stage_monitor_changed([this](int idx) {
+        if (idx < 0 || idx >= static_cast<int>(m_Monitors.size())) return;
+        m_StageMonitorIdx        = idx;
+        m_StageMonitorName       = m_Monitors[idx].name;
+        m_StageMonitorUserChosen = true;
+        m_Main->set_stage_monitor_idx(m_StageMonitorIdx);
+        m_Main->set_stage_monitor_auto(false);
+        if (m_StageVisible) {
+            MoveStageToSelectedMonitorLive();
+        }
+        SavePersistedState();
+    });
+    m_Main->on_refresh_monitors([this]() {
+        std::string prevProjName  = (m_ProjectionMonitorIdx >= 0 && m_ProjectionMonitorIdx < static_cast<int>(m_Monitors.size()))
+            ? m_Monitors[m_ProjectionMonitorIdx].name : "";
+        std::string prevStageName = (m_StageMonitorIdx >= 0 && m_StageMonitorIdx < static_cast<int>(m_Monitors.size()))
+            ? m_Monitors[m_StageMonitorIdx].name : "";
+        RefreshMonitorList();
+        AppendDebugLog("Monitores detectados: " + std::to_string(m_Monitors.size())
+            + " (Público -> Pantalla " + std::to_string(m_ProjectionMonitorIdx + 1)
+            + ", Stage -> Pantalla " + std::to_string(m_StageMonitorIdx + 1) + ")");
+        if (m_ProjectorVisible && m_ProjectionMonitorIdx >= 0 &&
+            m_ProjectionMonitorIdx < static_cast<int>(m_Monitors.size()) &&
+            m_Monitors[m_ProjectionMonitorIdx].name != prevProjName) {
+            MoveProjectorToSelectedMonitorLive();
+        }
+        if (m_StageVisible && m_StageMonitorIdx >= 0 &&
+            m_StageMonitorIdx < static_cast<int>(m_Monitors.size()) &&
+            m_Monitors[m_StageMonitorIdx].name != prevStageName) {
+            MoveStageToSelectedMonitorLive();
+        }
+    });
+    m_Main->on_reset_monitors_default([this]() {
+        m_ProjectionMonitorUserChosen = false;
+        m_ProjectionMonitorName.clear();
+        m_ProjectionMonitorIdx = -1;
+        m_StageMonitorUserChosen = false;
+        m_StageMonitorName.clear();
+        m_StageMonitorIdx = -1;
+        ResolveSelectedMonitors();
+        if (m_ProjectorVisible) MoveProjectorToSelectedMonitorLive();
+        if (m_StageVisible)     MoveStageToSelectedMonitorLive();
         SavePersistedState();
     });
     m_Main->on_visual_effects_changed([this]() {
@@ -3144,21 +3203,40 @@ void SlintApp::ToggleAudienceWindow() {
         m_Projector->set_bg_scale_mode(m_BgScaleMode);
         m_Projector->show();
         const bool wantFs = m_Main->get_fullscreen_output();
-        // Coloca la ventana en el monitor elegido (por defecto el secundario)
-        // antes de ir a pantalla completa, para que no se abra en la pantalla
-        // equivocada.
-        PositionProjectorOnSelectedMonitor();
-        m_Projector->window().set_fullscreen(wantFs);
+        const bool compositorManaged = IsCompositorManagedPlacement();
+        // Coloca la ventana en el monitor elegido (por defecto la pantalla secundaria)
+        // antes de ir a pantalla completa, para que no se abra en el monitor equivocado.
+        bool placed = PositionProjectorOnSelectedMonitor(wantFs);
+        if (!compositorManaged || placed) {
+            m_Projector->window().set_fullscreen(wantFs);
+        }
         m_Projector->invoke_focus_window();
-        // Wayland / Hyprland: re-apply fullscreen & focus once xdg_toplevel surface maps
+        // Wayland / Hyprland y mixed-DPI Windows: re-aplica posición, pantalla completa
+        // y foco una vez que la superficie nativa haya terminado de mapearse.
+        auto aliveFlag = m_AppAliveFlag;
         slint::ComponentWeakHandle<ProjectorWindow> weakProj(m_Projector);
-        slint::Timer::single_shot(std::chrono::milliseconds(60), [this, weakProj, wantFs]() {
+        slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakProj, wantFs, compositorManaged]() {
+            if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+            if (!m_ProjectorVisible) return;
             if (auto locked = weakProj.lock()) {
+                bool ok = PositionProjectorOnSelectedMonitor(wantFs);
                 if (wantFs) {
-                    PositionProjectorOnSelectedMonitor();
                     (*locked)->window().set_fullscreen(true);
                 }
                 (*locked)->invoke_focus_window();
+                // Si el compositor Wayland aún no había registrado la ventana a los 60 ms,
+                // reintenta una vez más a los 160 ms.
+                if (compositorManaged && !ok) {
+                    slint::Timer::single_shot(std::chrono::milliseconds(160), [this, aliveFlag, weakProj, wantFs]() {
+                        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+                        if (!m_ProjectorVisible) return;
+                        if (auto locked2 = weakProj.lock()) {
+                            PositionProjectorOnSelectedMonitor(wantFs);
+                            if (wantFs) (*locked2)->window().set_fullscreen(true);
+                            (*locked2)->invoke_focus_window();
+                        }
+                    });
+                }
             }
         });
     } else {
@@ -3570,7 +3648,39 @@ void SlintApp::ToggleStageWindow() {
     m_Main->set_stage_live(m_StageVisible);
     if (m_StageVisible) {
         m_Stage->show();
+        const bool wantFs = m_Main->get_stage_fullscreen();
+        const bool compositorManaged = IsCompositorManagedPlacement();
+        bool placed = PositionStageOnSelectedMonitor(wantFs);
+        if (!compositorManaged || placed) {
+            m_Stage->window().set_fullscreen(wantFs);
+        }
+        m_Stage->invoke_focus_window();
+        auto aliveFlag = m_AppAliveFlag;
+        slint::ComponentWeakHandle<StageWindow> weakStage(m_Stage);
+        slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakStage, wantFs, compositorManaged]() {
+            if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+            if (!m_StageVisible) return;
+            if (auto locked = weakStage.lock()) {
+                bool ok = PositionStageOnSelectedMonitor(wantFs);
+                if (wantFs) {
+                    (*locked)->window().set_fullscreen(true);
+                }
+                (*locked)->invoke_focus_window();
+                if (compositorManaged && !ok) {
+                    slint::Timer::single_shot(std::chrono::milliseconds(160), [this, aliveFlag, weakStage, wantFs]() {
+                        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+                        if (!m_StageVisible) return;
+                        if (auto locked2 = weakStage.lock()) {
+                            PositionStageOnSelectedMonitor(wantFs);
+                            if (wantFs) (*locked2)->window().set_fullscreen(true);
+                            (*locked2)->invoke_focus_window();
+                        }
+                    });
+                }
+            }
+        });
     } else {
+        m_Stage->window().set_fullscreen(false);
         m_Stage->hide();
     }
 }
@@ -4384,9 +4494,16 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_style_target_mode(m_StyleTargetMode);
         m_Main->set_style_target_label(slint::SharedString(GetStyleTargetShortLabel(m_StyleTargetMode)));
         m_Main->set_fullscreen_output(j.value("fullscreen", true));
-        // Pantalla de proyección elegida (se valida contra los monitores
-        // detectados en RefreshMonitorList; -1 => usa la secundaria por defecto).
-        m_ProjectionMonitorIdx = j.value("projectionMonitorIdx", -1);
+        m_Main->set_stage_fullscreen(j.value("stageFullscreen", false));
+        // Pantallas físicas elegidas para Público y Stage Display.
+        // Solo se fija una selección manual cuando el usuario eligió explícitamente
+        // un monitor; por defecto Público usa siempre la pantalla secundaria.
+        m_ProjectionMonitorUserChosen = j.value("projectionMonitorUserChosen", false);
+        m_ProjectionMonitorIdx        = j.value("projectionMonitorIdx", -1);
+        m_ProjectionMonitorName       = j.value("projectionMonitorName", std::string(""));
+        m_StageMonitorUserChosen      = j.value("stageMonitorUserChosen", false);
+        m_StageMonitorIdx             = j.value("stageMonitorIdx", -1);
+        m_StageMonitorName            = j.value("stageMonitorName", std::string(""));
         m_Main->set_fsr_enabled(j.value("fsr", true));
         m_BgScaleMode = std::clamp(j.value("bgScaleMode", 0), 0, 2);
         m_OutputResPreset = std::clamp(j.value("outputResPreset", 1), 0, 4);
@@ -4593,8 +4710,14 @@ void SlintApp::SavePersistedState() {
     }
     j["screenStyles"]    = scrStylesArr;
     j["textColorIdx"]    = m_Main->get_text_color_idx();
-    j["fullscreen"]      = m_Main->get_fullscreen_output();
-    j["projectionMonitorIdx"] = m_ProjectionMonitorIdx;
+    j["fullscreen"]                  = m_Main->get_fullscreen_output();
+    j["stageFullscreen"]             = m_Main->get_stage_fullscreen();
+    j["projectionMonitorUserChosen"] = m_ProjectionMonitorUserChosen;
+    j["projectionMonitorIdx"]        = m_ProjectionMonitorUserChosen ? m_ProjectionMonitorIdx : -1;
+    j["projectionMonitorName"]       = m_ProjectionMonitorUserChosen ? m_ProjectionMonitorName : std::string("");
+    j["stageMonitorUserChosen"]      = m_StageMonitorUserChosen;
+    j["stageMonitorIdx"]             = m_StageMonitorUserChosen ? m_StageMonitorIdx : -1;
+    j["stageMonitorName"]            = m_StageMonitorUserChosen ? m_StageMonitorName : std::string("");
     j["fsr"]             = m_Main->get_fsr_enabled();
     j["bgScaleMode"]       = m_BgScaleMode;
     j["outputResPreset"]   = m_OutputResPreset;
@@ -9724,41 +9847,161 @@ void SlintApp::InitMultiScreens() {
     m_Main->set_style_target_label("Todas las pantallas");
 }
 
-// ── Monitores físicos: detección + selección de pantalla de proyección ───────
+// ── Monitores físicos: detección + selección de pantallas de salida ──────────
 void SlintApp::RefreshMonitorList() {
     m_Monitors = EnumerateMonitors();
 
     std::vector<slint::SharedString> labels;
+    std::vector<MonitorDisplayItem>  items;
     labels.reserve(m_Monitors.size());
+    items.reserve(m_Monitors.size());
+
     for (size_t i = 0; i < m_Monitors.size(); ++i) {
         const auto& m = m_Monitors[i];
-        std::string label = "Pantalla " + std::to_string(i + 1)
-                          + " — " + std::to_string(m.width) + "×" + std::to_string(m.height);
-        if (m.isPrimary) label += " (Principal)";
-        labels.emplace_back(label);
-    }
-    auto model = std::make_shared<slint::VectorModel<slint::SharedString>>(labels);
-    m_Main->set_monitor_names(model);
+        std::string shortLbl = "Pantalla " + std::to_string(i + 1);
+        std::string resStr   = (m.width > 0 && m.height > 0)
+            ? (std::to_string(m.width) + "×" + std::to_string(m.height))
+            : "";
+        std::string detail   = FormatMonitorDetail(m);
+        std::string fullLbl  = shortLbl + (resStr.empty() ? "" : (" — " + resStr));
+        if (m.isPrimary) fullLbl += " (Principal)";
+        labels.emplace_back(fullLbl);
 
-    // Por defecto prioriza la pantalla secundaria, salvo que el usuario ya
-    // haya elegido una válida.
-    if (m_ProjectionMonitorIdx < 0 ||
-        m_ProjectionMonitorIdx >= static_cast<int>(m_Monitors.size())) {
-        m_ProjectionMonitorIdx = DefaultProjectionMonitorIndex(m_Monitors);
+        MonitorDisplayItem item;
+        item.index      = static_cast<int>(i);
+        item.label      = slint::SharedString(shortLbl);
+        item.detail     = slint::SharedString(detail.empty() ? resStr : detail);
+        item.resolution = slint::SharedString(resStr);
+        item.connector  = slint::SharedString(m.name);
+        item.is_primary = m.isPrimary;
+        item.width      = m.width;
+        item.height     = m.height;
+        items.push_back(std::move(item));
     }
-    m_Main->set_projection_monitor_idx(m_ProjectionMonitorIdx);
+
+    m_Main->set_monitor_names(std::make_shared<slint::VectorModel<slint::SharedString>>(labels));
+    m_Main->set_monitor_items(std::make_shared<slint::VectorModel<MonitorDisplayItem>>(items));
+
+    ResolveSelectedMonitors();
 }
 
-void SlintApp::PositionProjectorOnSelectedMonitor() {
+void SlintApp::ResolveSelectedMonitors() {
+    // 1. Pantalla Público: si el usuario eligió un monitor manualmente, intenta
+    //    reencontrarlo primero por nombre de conector y luego por índice.
+    //    Por defecto (o si ya no está conectado), prioriza siempre la pantalla
+    //    secundaria del usuario.
+    int resolvedProj = -1;
+    if (m_ProjectionMonitorUserChosen && !m_Monitors.empty()) {
+        if (!m_ProjectionMonitorName.empty()) {
+            for (size_t i = 0; i < m_Monitors.size(); ++i) {
+                if (m_Monitors[i].name == m_ProjectionMonitorName) {
+                    resolvedProj = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        if (resolvedProj < 0 &&
+            m_ProjectionMonitorIdx >= 0 &&
+            m_ProjectionMonitorIdx < static_cast<int>(m_Monitors.size())) {
+            resolvedProj = m_ProjectionMonitorIdx;
+        }
+    }
+    if (resolvedProj < 0) {
+        resolvedProj = DefaultProjectionMonitorIndex(m_Monitors);
+    }
+    m_ProjectionMonitorIdx = resolvedProj;
+
+    // 2. Pantalla Stage Display (Escenario): respeta selección manual o elige
+    //    un monitor libre distinto al de Público (3er monitor si existe).
+    int resolvedStage = -1;
+    if (m_StageMonitorUserChosen && !m_Monitors.empty()) {
+        if (!m_StageMonitorName.empty()) {
+            for (size_t i = 0; i < m_Monitors.size(); ++i) {
+                if (m_Monitors[i].name == m_StageMonitorName) {
+                    resolvedStage = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        if (resolvedStage < 0 &&
+            m_StageMonitorIdx >= 0 &&
+            m_StageMonitorIdx < static_cast<int>(m_Monitors.size())) {
+            resolvedStage = m_StageMonitorIdx;
+        }
+    }
+    if (resolvedStage < 0) {
+        resolvedStage = DefaultStageMonitorIndex(m_Monitors, m_ProjectionMonitorIdx);
+    }
+    m_StageMonitorIdx = resolvedStage;
+
+    m_Main->set_projection_monitor_idx(m_ProjectionMonitorIdx);
+    m_Main->set_stage_monitor_idx(m_StageMonitorIdx);
+    m_Main->set_projection_monitor_auto(!m_ProjectionMonitorUserChosen);
+    m_Main->set_stage_monitor_auto(!m_StageMonitorUserChosen);
+}
+
+bool SlintApp::PositionProjectorOnSelectedMonitor(bool wantFullscreen) {
     if (m_ProjectionMonitorIdx < 0 ||
         m_ProjectionMonitorIdx >= static_cast<int>(m_Monitors.size())) {
-        return; // sin info de monitores: deja que el compositor decida
+        return false; // sin info de monitores: deja que el compositor decida
     }
     const auto& m = m_Monitors[m_ProjectionMonitorIdx];
-    // Coloca la ventana en la esquina del monitor elegido antes de ir a
-    // pantalla completa, para que el fullscreen cubra ese monitor y no otro.
+    const int offset = wantFullscreen ? 0 : 40;
     m_Projector->window().set_position(
-        slint::PhysicalPosition(slint::Point<int32_t>{ m.x, m.y }));
+        slint::PhysicalPosition(slint::Point<int32_t>{ m.x + offset, m.y + offset }));
+    return MoveWindowToMonitorOnCompositor(std::string(m_Projector->get_window_title()), m);
+}
+
+bool SlintApp::PositionStageOnSelectedMonitor(bool wantFullscreen) {
+    if (m_StageMonitorIdx < 0 ||
+        m_StageMonitorIdx >= static_cast<int>(m_Monitors.size())) {
+        return false;
+    }
+    const auto& m = m_Monitors[m_StageMonitorIdx];
+    const int offset = wantFullscreen ? 0 : 40;
+    m_Stage->window().set_position(
+        slint::PhysicalPosition(slint::Point<int32_t>{ m.x + offset, m.y + offset }));
+    return MoveWindowToMonitorOnCompositor(std::string(m_Stage->get_window_title()), m);
+}
+
+void SlintApp::MoveProjectorToSelectedMonitorLive() {
+    if (!m_ProjectorVisible) return;
+    const bool wantFs = m_Main->get_fullscreen_output();
+    if (wantFs) m_Projector->window().set_fullscreen(false);
+    PositionProjectorOnSelectedMonitor(wantFs);
+    auto aliveFlag = m_AppAliveFlag;
+    slint::ComponentWeakHandle<ProjectorWindow> weakProj(m_Projector);
+    slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakProj, wantFs]() {
+        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+        if (!m_ProjectorVisible) return;
+        if (auto locked = weakProj.lock()) {
+            PositionProjectorOnSelectedMonitor(wantFs);
+            if (wantFs) {
+                (*locked)->window().set_fullscreen(true);
+            }
+            (*locked)->invoke_focus_window();
+        }
+    });
+}
+
+void SlintApp::MoveStageToSelectedMonitorLive() {
+    if (!m_StageVisible) return;
+    const bool wantFs = m_Main->get_stage_fullscreen();
+    if (wantFs) m_Stage->window().set_fullscreen(false);
+    PositionStageOnSelectedMonitor(wantFs);
+    auto aliveFlag = m_AppAliveFlag;
+    slint::ComponentWeakHandle<StageWindow> weakStage(m_Stage);
+    slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakStage, wantFs]() {
+        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+        if (!m_StageVisible) return;
+        if (auto locked = weakStage.lock()) {
+            PositionStageOnSelectedMonitor(wantFs);
+            if (wantFs) {
+                (*locked)->window().set_fullscreen(true);
+            }
+            (*locked)->invoke_focus_window();
+        }
+    });
 }
 
 bool SlintApp::IsScreenTargeted(int screenIdx) const {

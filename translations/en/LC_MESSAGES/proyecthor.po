@@ -1314,3 +1314,69 @@ msgstr "Play Stream"
 
 msgid "Ejecuta una acción arriba para ver el resultado aquí."
 msgstr "Run an action above to see the output here."
+
+msgid "Pantallas de envío de imagen (Público y Stage), resolución de salida, FPS y reescalado en tiempo real."
+msgstr "Output screens (Audience & Stage), output resolution, FPS limit and real-time upscaling."
+
+msgid "PANTALLAS DE ENVÍO DE IMAGEN"
+msgstr "OUTPUT SCREENS"
+
+msgid "Por defecto, la salida Público se envía a tu pantalla secundaria. Si conectas o desconectas un proyector HDMI, pulsa Detectar pantallas."
+msgstr "By default, Audience output is sent to your secondary display. If you plug or unplug an HDMI projector, click Detect displays."
+
+msgid "Ubicación delegada al sistema"
+msgstr "Placement managed by OS"
+
+msgid "1 pantalla detectada"
+msgstr "1 display detected"
+
+msgid "pantallas detectadas"
+msgstr "displays detected"
+
+msgid "Selecciona qué monitor recibe la salida Público y cuál recibe Stage Display"
+msgstr "Choose which monitor receives the Audience output and which receives Stage Display"
+
+msgid "Conecta una segunda pantalla o proyector para proyectar sin tapar tu panel de control"
+msgstr "Connect a second monitor or projector to project without covering your control panel"
+
+msgid "Por defecto (Secundaria)"
+msgstr "Default (Secondary)"
+
+msgid "Detectar pantallas"
+msgstr "Detect displays"
+
+msgid "Principal"
+msgstr "Primary"
+
+msgid "Secundaria"
+msgstr "Secondary"
+
+msgid "Pantalla de Salida Público"
+msgstr "Audience Output Screen"
+
+msgid "Monitor donde se envían letras, Biblia, fondos, videos e imágenes (por defecto: pantalla secundaria)"
+msgstr "Monitor where lyrics, Bible, backgrounds, videos and images are sent (default: secondary display)"
+
+msgid "Auto • Secundaria"
+msgstr "Auto • Secondary"
+
+msgid "Manual"
+msgstr "Manual"
+
+msgid "Cubre todo el monitor asignado a Público sin bordes ni barra de título (Esc para salir)"
+msgstr "Covers the entire monitor assigned to Audience without borders or title bar (Esc to exit)"
+
+msgid "Pantalla de Escenario (Stage Display)"
+msgstr "Stage Display Screen"
+
+msgid "Monitor físico para la vista de músicos y predicador con texto en vivo, siguiente diapositiva y reloj"
+msgstr "Physical monitor for musicians and speaker view with live text, next slide and clock"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Stage Display a Pantalla Completa"
+msgstr "Full-Screen Stage Display"
+
+msgid "Abre la ventana de escenario cubriendo todo su monitor asignado sin bordes (Esc para salir)"
+msgstr "Opens the stage window covering its assigned monitor borderless (Esc to exit)"

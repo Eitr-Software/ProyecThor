@@ -27,13 +27,16 @@
             "name": "ProyecThor - Windows con Wine (Linux)",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build-win/ProyecThor.exe",
-            "miDebuggerPath": "/usr/bin/winedbg",
-            "miDebuggerArgs": "--gdb",
+            "program": "/usr/bin/wine",
+            "args": [
+                "${workspaceFolder}/build-win/ProyecThor.exe"
+            ],
+            "miDebuggerPath": "/usr/bin/gdb",
             "stopAtEntry": false,
             "cwd": "${workspaceFolder}/build-win",
             "environment": [
-                { "name": "WINEDEBUG", "value": "-all" }
+                { "name": "WINEDEBUG", "value": "-all" },
+                { "name": "SLINT_BACKEND", "value": "winit-skia-software" }
             ],
             "externalConsole": false,
             "MIMode": "gdb",
@@ -51,6 +54,11 @@
                 {
                     "description": "Ignorar señales internas de Wine (SIG32)",
                     "text": "handle SIG32 nostop noprint pass",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "Ignorar SIGSEGV usado por Wine SEH",
+                    "text": "handle SIGSEGV nostop noprint pass",
                     "ignoreFailures": true
                 },
                 {

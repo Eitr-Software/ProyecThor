@@ -337,7 +337,8 @@ export component OverlayCanvasView inherits Rectangle {
 }
 
 export component ProjectorWindow inherits Window {
-    title: @tr("ProyecThor — Salida Público");
+    out property <string> window-title: @tr("ProyecThor — Salida Público");
+    title: root.window-title;
     preferred-width: 1280px;
     preferred-height: 720px;
     background: #000000;
@@ -761,10 +762,27 @@ export component ProjectorWindow inherits Window {
 }
 
 export component StageWindow inherits Window {
-    title: @tr("ProyecThor — Stage Display");
+    out property <string> window-title: @tr("ProyecThor — Stage Display");
+    title: root.window-title;
     preferred-width: 1120px;
     preferred-height: 640px;
     background: #08080a;
+    forward-focus: stage-keys;
+
+    callback close-requested();
+    public function focus-window() { stage-keys.focus(); }
+
+    stage-keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-requested();
+                return accept;
+            }
+            return reject;
+        }
+    }
 
     in property <string> live-text: "";
     in property <string> live-ref: "";

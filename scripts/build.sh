@@ -30,40 +30,86 @@ EOF
     fi
 done
 
-case "$PLATFORM" in
-    windows)
-        if ! command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
-            echo "================================================================="
-            echo "[ERROR] x86_64-w64-mingw32-gcc no está instalado en el sistema."
-            echo "Para compilar ProyecThor para Windows en CachyOS/Arch, ejecuta:"
-            echo "  sudo pacman -S mingw-w64-gcc"
+ensure_slint_linux() {
+    local SLINT_LINUX_DIR="$PROJECT_ROOT/src/vendor/sdk/slint-linux"
+    if [ ! -f "$SLINT_LINUX_DIR/lib/cmake/Slint/SlintConfig.cmake" ]; then
+        echo "[SDK] Descargando Slint C++ SDK 1.19.0 (Linux x86_64)..."
+        mkdir -p "$SLINT_LINUX_DIR"
+        curl -fSL --retry 3 "https://github.com/slint-ui/slint/releases/download/v1.19.0/Slint-cpp-1.19.0-Linux-x86_64.tar.gz" | tar -xz --strip-components=1 -C "$SLINT_LINUX_DIR"
+    fi
+}
+
+ensure_slint_win() {
+    local SLINT_WIN_DIR="$PROJECT_ROOT/src/vendor/sdk/slint-win"
+    if [ ! -f "$SLINT_WIN_DIR/lib/cmake/Slint/SlintConfig.cmake" ]; then
+        if ! command -v 7z >/dev/null 2>&1; then
+            echo "[ERROR] Se requiere '7z' (p7zip) para extraer el SDK de Slint para Windows."
+            echo "En Arch/CachyOS ejecuta: sudo pacman -S 7zip"
             exit 1
         fi
-        cmake -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE="$(pwd)/toolchain-mingw.cmake"
-        cmake --build build-win
+        echo "[SDK] Descargando Slint C++ SDK 1.19.0 (Windows x64)..."
+        local TMP_DIR
+        TMP_DIR="$(mktemp -d)"
+        curl -fSL --retry 3 -o "$TMP_DIR/Slint-win64.exe" "https://github.com/slint-ui/slint/releases/download/v1.19.0/Slint-cpp-1.19.0-win64-MSVC-AMD64.exe"
+        7z x "$TMP_DIR/Slint-win64.exe" "-o$TMP_DIR/extracted" -y >/dev/null
+        local CFG
+        CFG="$(find "$TMP_DIR/extracted" -name "SlintConfig.cmake" | head -n 1)"
+        if [ -z "$CFG" ]; then
+            rm -rf "$TMP_DIR"
+            echo "[ERROR] No se encontró SlintConfig.cmake en el paquete de Slint Windows."
+            exit 1
+        fi
+        local SDK_ROOT
+        SDK_ROOT="$(dirname "$(dirname "$(dirname "$(dirname "$CFG")")")")"
+        rm -rf "$SLINT_WIN_DIR"
+        mkdir -p "$SLINT_WIN_DIR"
+        cp -a "$SDK_ROOT"/. "$SLINT_WIN_DIR"/
+        rm -rf "$SLINT_WIN_DIR/\$PLUGINSDIR" "$SLINT_WIN_DIR/Uninstall.exe" "$TMP_DIR"
+        echo "[SDK] Slint Windows x64 SDK listo en $SLINT_WIN_DIR"
+    fi
+}
+
+build_windows_mingw() {
+    if ! command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+        echo "================================================================="
+        echo "[ERROR] x86_64-w64-mingw32-gcc no está instalado en el sistema."
+        echo "Para compilar ProyecThor para Windows en CachyOS/Arch, ejecuta:"
+        echo "  sudo pacman -S mingw-w64-gcc"
+        exit 1
+    fi
+    ensure_slint_linux
+    ensure_slint_win
+
+    # Si build-win/ viene de Windows (MSVC u otra ruta), límpialo antes de reconfigurar con MinGW.
+    if [ -f "$PROJECT_ROOT/build-win/CMakeCache.txt" ]; then
+        if ! grep -q "CMAKE_CXX_COMPILER:FILEPATH=.*x86_64-w64-mingw32" "$PROJECT_ROOT/build-win/CMakeCache.txt" \
+           || ! grep -q "CMAKE_HOME_DIRECTORY:INTERNAL=$PROJECT_ROOT" "$PROJECT_ROOT/build-win/CMakeCache.txt"; then
+            echo "[BUILD] Detectada caché antigua/incompatible en build-win/ (MSVC o ruta distinta); limpiando..."
+            rm -rf "$PROJECT_ROOT/build-win"
+        fi
+    fi
+
+    cmake -B build-win -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="$PROJECT_ROOT/toolchain-mingw.cmake" \
+        -DSLINT_COMPILER="$PROJECT_ROOT/src/vendor/sdk/slint-linux/bin/slint-compiler"
+    cmake --build build-win --target ProyecThor
+}
+
+case "$PLATFORM" in
+    windows)
+        build_windows_mingw
         ;;
     linux)
-        SLINT_LINUX_DIR="$PROJECT_ROOT/src/vendor/sdk/slint-linux"
-        if [ ! -f "$SLINT_LINUX_DIR/lib/cmake/Slint/SlintConfig.cmake" ]; then
-            echo "[SDK] Descargando Slint C++ SDK 1.19.0 (Linux x86_64)..."
-            mkdir -p "$SLINT_LINUX_DIR"
-            curl -fSL --retry 3 "https://github.com/slint-ui/slint/releases/download/v1.19.0/Slint-cpp-1.19.0-Linux-x86_64.tar.gz" | tar -xz --strip-components=1 -C "$SLINT_LINUX_DIR"
-        fi
+        ensure_slint_linux
         cmake -B build-linux -G Ninja
         cmake --build build-linux
         ;;
     windows-run)
-        if [ ! -f "build-win/ProyecThor.exe" ]; then
-            if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
-                cmake -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE="$(pwd)/toolchain-mingw.cmake"
-                cmake --build build-win
-            else
-                echo "Error: build-win/ProyecThor.exe no existe y mingw-w64-gcc no está instalado para compilarlo."
-                exit 1
-            fi
+        if [ ! -f "build-win/ProyecThor.exe" ] || [ ! -f "build-win/slint_cpp.dll" ]; then
+            build_windows_mingw
         fi
         cd build-win
-        wine ProyecThor.exe
+        SLINT_BACKEND="${SLINT_BACKEND:-winit-skia-software}" WINEDEBUG="${WINEDEBUG:--all}" wine ProyecThor.exe
         ;;
     linux-run)
         if [ ! -f "build-linux/ProyecThor" ]; then

@@ -3,6 +3,10 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #ifdef __APPLE__
 #include <filesystem>
 #include <mach-o/dyld.h>
@@ -49,6 +53,17 @@ int main(int argc, char* argv[]) {
     if (forceSoftware) {
         SetEnvIfUnset("SLINT_BACKEND", "winit-software", true);
     } else {
+#ifdef _WIN32
+        // Bajo Wine (Linux/macOS), los backends WGPU/D3D12 y WGL suelen fallar al
+        // crear superficies EGL/GL. Si detectamos Wine y el usuario no forzó otro
+        // backend, elegimos Skia por software (renderizado completo y sin fallos).
+        // En Windows nativo wine_get_version es nullptr y mantiene aceleración GPU.
+        if (HMODULE ntdll = GetModuleHandleA("ntdll.dll")) {
+            if (GetProcAddress(ntdll, "wine_get_version") != nullptr) {
+                SetEnvIfUnset("SLINT_BACKEND", "winit-skia-software", false);
+            }
+        }
+#endif
 #if defined(__APPLE__) || (defined(_WIN32) && (defined(_M_ARM64) || defined(__aarch64__)))
         // En macOS (Apple Silicon & Intel) y Windows ARM64, seleccionar el backend 'winit'
         // prioriza automáticamente WinitSkiaRenderer (Metal CAMetalLayer nativo en macOS y
