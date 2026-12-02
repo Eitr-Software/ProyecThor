@@ -47,8 +47,8 @@ component PluginToolbarTogglePill inherits Rectangle {
         : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
     border-width: 1px;
     border-color: root.checked ? #06b6d4aa : Theme.border-subtle;
-    animate background   { duration: 150ms; easing: ease-out; }
-    animate border-color { duration: 150ms; easing: ease-out; }
+    animate background   { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 11px;
@@ -62,7 +62,7 @@ component PluginToolbarTogglePill inherits Rectangle {
             y: (parent.height - self.height) / 2;
             border-radius: 4px;
             background: root.checked ? #06b6d4 : Theme.text-muted;
-            animate background { duration: 150ms; }
+            animate background { duration: Theme.animations ? 150ms : 0ms; }
         }
 
         Text {
@@ -368,8 +368,8 @@ export component ExtensionsView inherits VerticalLayout {
                             border-color: is-sel
                                 ? plg.accent.transparentize(0.25)
                                 : (p-ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-                            animate background   { duration: 150ms; easing: ease-out; }
-                            animate border-color { duration: 150ms; easing: ease-out; }
+                            animate background   { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
+                            animate border-color { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
 
                             HorizontalLayout {
                                 padding: 9px;

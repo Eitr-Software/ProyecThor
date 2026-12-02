@@ -110,12 +110,96 @@ std::vector<MonitorInfo> EnumerateMonitors() {
     return monitors;
 }
 
-bool IsCompositorManagedPlacement() {
-    return false;
+bool PlacementNeedsNativeMove() {
+    return true;
 }
 
-bool MoveWindowToMonitorOnCompositor(const std::string&, const MonitorInfo&) {
-    return false;
+namespace {
+
+struct FindWindowCtx {
+    DWORD        pid;
+    std::wstring title;
+    HWND         found = nullptr;
+};
+
+BOOL CALLBACK FindOwnWindowCb(HWND hwnd, LPARAM data) {
+    auto* ctx = reinterpret_cast<FindWindowCtx*>(data);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != ctx->pid || GetWindow(hwnd, GW_OWNER) != nullptr) return TRUE;
+    wchar_t buf[512];
+    int n = GetWindowTextW(hwnd, buf, 512);
+    if (n > 0 && ctx->title == std::wstring(buf, static_cast<size_t>(n))) {
+        ctx->found = hwnd;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+struct FindMonitorCtx {
+    std::string device;
+    HMONITOR    found = nullptr;
+    RECT        rect{};
+};
+
+BOOL CALLBACK FindMonitorByNameCb(HMONITOR hMon, HDC, LPRECT, LPARAM data) {
+    auto* ctx = reinterpret_cast<FindMonitorCtx*>(data);
+    MONITORINFOEXA mi{};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoA(hMon, &mi) && ctx->device == mi.szDevice) {
+        ctx->found = hMon;
+        ctx->rect  = mi.rcMonitor;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+} // namespace
+
+bool MoveWindowToMonitorNative(const std::string& windowTitle,
+                               const MonitorInfo& targetMonitor,
+                               int offset) {
+    if (windowTitle.empty()) return false;
+
+    // El título viene en UTF-8 ("Salida Público"): conviértelo para comparar con la API W.
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, windowTitle.c_str(), -1, nullptr, 0);
+    if (wlen <= 1) return false;
+    FindWindowCtx wctx{ GetCurrentProcessId(), std::wstring(static_cast<size_t>(wlen - 1), L'\0') };
+    MultiByteToWideChar(CP_UTF8, 0, windowTitle.c_str(), -1, wctx.title.data(), wlen);
+    EnumWindows(FindOwnWindowCb, reinterpret_cast<LPARAM>(&wctx));
+    HWND hwnd = wctx.found;
+    if (!hwnd || !IsWindowVisible(hwnd)) return false; // aún no creada/mapeada
+
+    // Re-consulta el rectángulo AHORA: la enumeración inicial pudo hacerse antes de que
+    // el proceso fuera per-monitor DPI aware, con coordenadas virtualizadas.
+    FindMonitorCtx mctx{ targetMonitor.name };
+    EnumDisplayMonitors(nullptr, nullptr, FindMonitorByNameCb, reinterpret_cast<LPARAM>(&mctx));
+    RECT mon = mctx.found ? mctx.rect
+                          : RECT{ targetMonitor.x, targetMonitor.y,
+                                  targetMonitor.x + targetMonitor.width,
+                                  targetMonitor.y + targetMonitor.height };
+
+    if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+
+    // Ajusta el tamaño si no cabe, para que la mayor parte de la ventana quede en el
+    // monitor destino (Windows asigna el monitor por mayor intersección).
+    RECT wr{};
+    GetWindowRect(hwnd, &wr);
+    const int monW = mon.right - mon.left - offset;
+    const int monH = mon.bottom - mon.top - offset;
+    int w = wr.right - wr.left;
+    int h = wr.bottom - wr.top;
+    UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    if (w > monW || h > monH) {
+        w = (std::min)(w, monW);
+        h = (std::min)(h, monH);
+    } else {
+        flags |= SWP_NOSIZE;
+    }
+    SetWindowPos(hwnd, nullptr, mon.left + offset, mon.top + offset, w, h, flags);
+
+    if (!mctx.found) return true;
+    return MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) == mctx.found;
 }
 
 #elif defined(__APPLE__)
@@ -168,11 +252,11 @@ std::vector<MonitorInfo> EnumerateMonitors() {
     return monitors;
 }
 
-bool IsCompositorManagedPlacement() {
+bool PlacementNeedsNativeMove() {
     return false;
 }
 
-bool MoveWindowToMonitorOnCompositor(const std::string&, const MonitorInfo&) {
+bool MoveWindowToMonitorNative(const std::string&, const MonitorInfo&, int) {
     return false;
 }
 
@@ -457,12 +541,13 @@ std::vector<MonitorInfo> EnumerateMonitors() {
     return monitors;
 }
 
-bool IsCompositorManagedPlacement() {
+bool PlacementNeedsNativeMove() {
     return !FindHyprlandSocketPath().empty();
 }
 
-bool MoveWindowToMonitorOnCompositor(const std::string& windowTitle,
-                                     const MonitorInfo& targetMonitor) {
+bool MoveWindowToMonitorNative(const std::string& windowTitle,
+                               const MonitorInfo& targetMonitor,
+                               int /*offset*/) {
     if (windowTitle.empty() || targetMonitor.name.empty()) return false;
     if (FindHyprlandSocketPath().empty()) return false;
 
@@ -517,9 +602,18 @@ bool MoveWindowToMonitorOnCompositor(const std::string& windowTitle,
         return true;
     }
 
-    // Mueve la ventana silenciosamente al monitor destino sin robar el foco del operador.
-    QueryHyprlandIpc("dispatch movetoworkspacesilent " + std::to_string(targetWsId) + ",address:" + addr);
-    return true;
+    // Mueve la ventana al workspace activo del monitor destino sin robar el foco del operador.
+    // Hyprland >= 0.55 (config Lua): "dispatch X" equivale a hl.dispatch(X) y la sintaxis
+    // clásica devuelve un error de Lua. Se prueba la nueva y, si no responde "ok", la clásica.
+    const std::string ws = std::to_string(targetWsId);
+    auto isOk = [](const std::string& r) {
+        return r.compare(0, 2, "ok") == 0;
+    };
+    if (isOk(QueryHyprlandIpc("dispatch hl.dsp.window.move({ workspace = " + ws +
+                              ", window = \"address:" + addr + "\", follow = false })"))) {
+        return true;
+    }
+    return isOk(QueryHyprlandIpc("dispatch movetoworkspacesilent " + ws + ",address:" + addr));
 }
 
 #endif

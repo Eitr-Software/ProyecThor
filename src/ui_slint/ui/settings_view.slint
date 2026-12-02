@@ -47,7 +47,7 @@ component AppleSquircleIcon inherits Rectangle {
     border-radius: root.box-size * 0.27;
     background: root.badge-color;
     clip: true;
-    animate background { duration: 240ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate background { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
     // Brillo especular sutil estilo macOS Sequoia
     Rectangle {
@@ -64,8 +64,8 @@ component AppleSquircleIcon inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: #ffffff;
-        animate width  { duration: 150ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-        animate height { duration: 150ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate width  { duration: Theme.animations ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate height { duration: Theme.animations ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
     }
 }
 
@@ -89,8 +89,8 @@ component AppleSidebarItem inherits Rectangle {
         : (ta.has-hover ? Theme.border-subtle : transparent);
     clip: true;
 
-    animate background   { duration: 180ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    animate border-color { duration: 180ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate background   { duration: Theme.animations ? 180ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate border-color { duration: Theme.animations ? 180ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
     // Barra indicadora lateral animada
     Rectangle {
@@ -101,8 +101,8 @@ component AppleSidebarItem inherits Rectangle {
         border-radius: 1.5px;
         background: root.badge-color;
         opacity: root.active ? 1.0 : 0.0;
-        animate height  { duration: 220ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-        animate opacity { duration: 180ms; easing: ease-out; }
+        animate height  { duration: Theme.animations ? 220ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate opacity { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
     }
 
     HorizontalLayout {
@@ -132,7 +132,7 @@ component AppleSidebarItem inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
-            animate color { duration: 150ms; easing: ease-out; }
+            animate color { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
         }
 
         if root.pill-text != "" : Rectangle {
@@ -142,8 +142,8 @@ component AppleSidebarItem inherits Rectangle {
             background: root.active ? root.badge-color.transparentize(0.75) : Theme.bg-surface-2;
             border-width: 1px;
             border-color: root.active ? root.badge-color.transparentize(0.35) : Theme.border-subtle;
-            animate background   { duration: 180ms; easing: ease-out; }
-            animate border-color { duration: 180ms; easing: ease-out; }
+            animate background   { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+            animate border-color { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
 
             HorizontalLayout {
                 padding-left: 7px;
@@ -237,8 +237,8 @@ component KofiDonateButton inherits Rectangle {
     drop-shadow-offset-y: ta.has-hover ? 3px : 1px;
     clip: true;
 
-    animate border-color     { duration: 160ms; easing: ease-out; }
-    animate drop-shadow-blur { duration: 180ms; easing: ease-out; }
+    animate border-color     { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
 
     // Brillo superior sutil
     Rectangle {
@@ -260,8 +260,8 @@ component KofiDonateButton inherits Rectangle {
             height: ta.has-hover ? 17px : 15.5px;
             y: (parent.height - self.height) / 2;
             colorize: #ffffff;
-            animate width  { duration: 150ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-            animate height { duration: 150ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            animate width  { duration: Theme.animations ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            animate height { duration: Theme.animations ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
         }
 
         Text {
@@ -321,7 +321,7 @@ component AppleSwitchRow inherits Rectangle {
     background: ta.pressed
         ? Theme.bg-surface-2.transparentize(0.30)
         : (ta.has-hover ? Theme.bg-surface-2.transparentize(0.55) : transparent);
-    animate background { duration: 150ms; easing: ease-out; }
+    animate background { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 16px;
@@ -358,8 +358,8 @@ component AppleSwitchRow inherits Rectangle {
             background: root.checked ? root.active-color : Theme.bg-surface-2;
             border-width: 1px;
             border-color: root.checked ? root.active-color.brighter(0.15) : Theme.border-medium;
-            animate background   { duration: 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-            animate border-color { duration: 200ms; easing: ease-out; }
+            animate background   { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            animate border-color { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
 
             Rectangle {
                 property <length> knob-w: ta.pressed ? 24px : 20px;
@@ -372,8 +372,8 @@ component AppleSwitchRow inherits Rectangle {
                 drop-shadow-blur: 5px;
                 drop-shadow-color: #00000044;
                 drop-shadow-offset-y: 1px;
-                animate x     { duration: 210ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-                animate width { duration: 120ms; easing: ease-out; }
+                animate x     { duration: Theme.animations ? 210ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                animate width { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
             }
         }
     }
@@ -402,7 +402,7 @@ component ControlledSwitchRow inherits Rectangle {
     background: ta.pressed
         ? Theme.bg-surface-2.transparentize(0.30)
         : (ta.has-hover ? Theme.bg-surface-2.transparentize(0.55) : transparent);
-    animate background { duration: 150ms; easing: ease-out; }
+    animate background { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 16px;
@@ -452,8 +452,8 @@ component ControlledSwitchRow inherits Rectangle {
             background: root.checked ? root.active-color : Theme.bg-surface-2;
             border-width: 1px;
             border-color: root.checked ? root.active-color.brighter(0.15) : Theme.border-medium;
-            animate background   { duration: 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-            animate border-color { duration: 200ms; easing: ease-out; }
+            animate background   { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            animate border-color { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
 
             Rectangle {
                 property <length> knob-w: ta.pressed ? 24px : 20px;
@@ -466,8 +466,8 @@ component ControlledSwitchRow inherits Rectangle {
                 drop-shadow-blur: 5px;
                 drop-shadow-color: #00000044;
                 drop-shadow-offset-y: 1px;
-                animate x     { duration: 210ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-                animate width { duration: 120ms; easing: ease-out; }
+                animate x     { duration: Theme.animations ? 210ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                animate width { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
             }
         }
     }
@@ -498,9 +498,9 @@ component AppleSegmentOption inherits Rectangle {
     drop-shadow-color: root.active ? #00000033 : transparent;
     drop-shadow-offset-y: root.active ? 2px : 0px;
 
-    animate background       { duration: 180ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    animate border-color     { duration: 180ms; easing: ease-out; }
-    animate drop-shadow-blur { duration: 180ms; easing: ease-out; }
+    animate background       { duration: Theme.animations ? 180ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate border-color     { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
 
     VerticalLayout {
         padding-left: 10px;
@@ -515,7 +515,7 @@ component AppleSegmentOption inherits Rectangle {
             font-weight: root.active ? 700 : 600;
             horizontal-alignment: center;
             overflow: elide;
-            animate color { duration: 150ms; }
+            animate color { duration: Theme.animations ? 150ms : 0ms; }
         }
         if root.sublabel != "" : Text {
             text: root.sublabel;
@@ -548,7 +548,7 @@ component AppleActionRow inherits Rectangle {
     background: ta.pressed
         ? Theme.bg-surface-2.transparentize(0.25)
         : (ta.has-hover ? Theme.bg-surface-2.transparentize(0.55) : transparent);
-    animate background { duration: 150ms; easing: ease-out; }
+    animate background { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 16px;
@@ -595,7 +595,7 @@ component AppleActionRow inherits Rectangle {
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;
-            animate color { duration: 140ms; }
+            animate color { duration: Theme.animations ? 140ms : 0ms; }
         }
 
         if root.show-chevron : Rectangle {
@@ -609,8 +609,8 @@ component AppleActionRow inherits Rectangle {
                 font-size: 18px;
                 font-weight: 600;
                 vertical-alignment: center;
-                animate x     { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-                animate color { duration: 140ms; }
+                animate x     { duration: Theme.animations ? 160ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                animate color { duration: Theme.animations ? 140ms : 0ms; }
             }
         }
     }
@@ -652,10 +652,10 @@ component ThemePreviewCard inherits Rectangle {
         drop-shadow-offset-y: ta.has-hover ? 5px : 2px;
         clip: true;
 
-        animate y                { duration: 190ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-        animate background       { duration: 180ms; easing: ease-out; }
-        animate border-color     { duration: 180ms; easing: ease-out; }
-        animate drop-shadow-blur { duration: 200ms; easing: ease-out; }
+        animate y                { duration: Theme.animations ? 190ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate background       { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+        animate border-color     { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
+        animate drop-shadow-blur { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
 
         VerticalLayout {
             padding: 8px;
@@ -828,7 +828,7 @@ component ThemePreviewCard inherits Rectangle {
                     border-radius: 8.5px;
                     background: root.active ? root.meta.c-acc : #000000aa;
                     opacity: root.active ? 1.0 : (ta.has-hover ? 0.92 : 0.0);
-                    animate opacity { duration: 160ms; easing: ease-out; }
+                    animate opacity { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
                     HorizontalLayout {
                         padding-left: 6px;
@@ -860,7 +860,7 @@ component ThemePreviewCard inherits Rectangle {
                         font-size: 11.5px;
                         font-weight: root.active ? 800 : 700;
                         overflow: elide;
-                        animate color { duration: 140ms; }
+                        animate color { duration: Theme.animations ? 140ms : 0ms; }
                     }
                     Text {
                         text: root.meta.tag;
@@ -914,8 +914,8 @@ component AppleSectionPane inherits Rectangle {
     visible: self.opacity > 0.01;
     clip: true;
 
-    animate opacity { duration: 200ms; easing: ease-out; }
-    animate y       { duration: 250ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate opacity { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
+    animate y       { duration: Theme.animations ? 250ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
 
     ScrollView {
         width: 100%;
@@ -967,6 +967,7 @@ export component AppleSettingsView inherits Rectangle {
     in property     <bool>  stage-live: false;
     in-out property <bool>  enable-glass-translucency: true;
     in-out property <bool>  enable-glass-sheen: true;
+    in-out property <bool>  enable-animations: true;
     in-out property <bool>  enable-ambient-bg: true;
     in-out property <bool>  show-tutorial-on-start: true;
 
@@ -1317,7 +1318,7 @@ export component AppleSettingsView inherits Rectangle {
                                 y: (parent.height - self.height) / 2;
                                 border-radius: 5px;
                                 background: root.active-theme.c-acc;
-                                animate background { duration: 200ms; }
+                                animate background { duration: Theme.animations ? 200ms : 0ms; }
                             }
                             VerticalLayout {
                                 alignment: center;
@@ -1450,7 +1451,7 @@ export component AppleSettingsView inherits Rectangle {
                                           : root.active-section == 5 ? #ff2d55
                                           : root.active-section == 7 ? #06b6d4
                                           : #5ac8fa;
-                                animate background { duration: 200ms; }
+                                animate background { duration: Theme.animations ? 200ms : 0ms; }
                             }
                             Text {
                                 text: root.active-section == 0 ? (root.hovered-theme-idx >= 0 ? ("Vista previa: " + root.preview-theme.name) : ("Tema: " + root.active-theme.name))
@@ -1507,9 +1508,9 @@ export component AppleSettingsView inherits Rectangle {
                                 drop-shadow-offset-y: 4px;
                                 clip: true;
 
-                                animate background        { duration: 240ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-                                animate border-color      { duration: 240ms; easing: ease-out; }
-                                animate drop-shadow-color { duration: 240ms; easing: ease-out; }
+                                animate background        { duration: Theme.animations ? 240ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                                animate border-color      { duration: Theme.animations ? 240ms : 0ms; easing: ease-out; }
+                                animate drop-shadow-color { duration: Theme.animations ? 240ms : 0ms; easing: ease-out; }
 
                                 VerticalLayout {
                                     padding: 8px;
@@ -1535,15 +1536,15 @@ export component AppleSettingsView inherits Rectangle {
                                             background: root.preview-theme.c-s0;
                                             border-width: 1px;
                                             border-color: root.preview-theme.c-acc.transparentize(0.55);
-                                            animate background   { duration: 220ms; }
-                                            animate border-color { duration: 220ms; }
+                                            animate background   { duration: Theme.animations ? 220ms : 0ms; }
+                                            animate border-color { duration: Theme.animations ? 220ms : 0ms; }
 
                                             HorizontalLayout {
                                                 padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: center;
-                                                Rectangle { width: 22px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-acc; animate background { duration: 220ms; } }
-                                                Rectangle { width: 16px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: 220ms; } }
-                                                Rectangle { width: 16px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: 220ms; } }
-                                                Rectangle { width: 16px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: 220ms; } }
+                                                Rectangle { width: 22px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-acc; animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                Rectangle { width: 16px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                Rectangle { width: 16px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                Rectangle { width: 16px; height: 5px; y: 5px; border-radius: 2.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                             }
                                         }
 
@@ -1571,24 +1572,24 @@ export component AppleSettingsView inherits Rectangle {
                                             width: 82px;
                                             border-radius: 6px;
                                             background: root.preview-theme.c-s0;
-                                            animate background { duration: 220ms; }
+                                            animate background { duration: Theme.animations ? 220ms : 0ms; }
                                             VerticalLayout {
                                                 padding: 6px;
                                                 spacing: 5px;
-                                                Text { text: "Canciones"; color: root.preview-theme.c-txt; font-size: 8.5px; font-weight: 700; animate color { duration: 200ms; } }
+                                                Text { text: "Canciones"; color: root.preview-theme.c-txt; font-size: 8.5px; font-weight: 700; animate color { duration: Theme.animations ? 200ms : 0ms; } }
                                                 Rectangle {
                                                     height: 15px; border-radius: 4px; background: root.preview-theme.c-acc.transparentize(0.75);
                                                     border-width: 1px; border-color: root.preview-theme.c-acc;
-                                                    animate background { duration: 220ms; }
-                                                    animate border-color { duration: 220ms; }
+                                                    animate background { duration: Theme.animations ? 220ms : 0ms; }
+                                                    animate border-color { duration: Theme.animations ? 220ms : 0ms; }
                                                     HorizontalLayout {
                                                         padding-left: 5px;
-                                                        Text { text: "Way Maker"; color: root.preview-theme.c-txt; font-size: 8px; font-weight: 700; vertical-alignment: center; animate color { duration: 200ms; } }
+                                                        Text { text: "Way Maker"; color: root.preview-theme.c-txt; font-size: 8px; font-weight: 700; vertical-alignment: center; animate color { duration: Theme.animations ? 200ms : 0ms; } }
                                                     }
                                                 }
-                                                Rectangle { height: 11px; border-radius: 3px; background: root.preview-theme.c-s1; animate background { duration: 220ms; } }
-                                                Rectangle { height: 11px; border-radius: 3px; background: root.preview-theme.c-s1; animate background { duration: 220ms; } }
-                                                Rectangle { height: 11px; border-radius: 3px; background: root.preview-theme.c-s1; animate background { duration: 220ms; } }
+                                                Rectangle { height: 11px; border-radius: 3px; background: root.preview-theme.c-s1; animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                Rectangle { height: 11px; border-radius: 3px; background: root.preview-theme.c-s1; animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                Rectangle { height: 11px; border-radius: 3px; background: root.preview-theme.c-s1; animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                             }
                                         }
 
@@ -1597,7 +1598,7 @@ export component AppleSettingsView inherits Rectangle {
                                             horizontal-stretch: 1;
                                             border-radius: 6px;
                                             background: root.preview-theme.c-s0;
-                                            animate background { duration: 220ms; }
+                                            animate background { duration: Theme.animations ? 220ms : 0ms; }
                                             VerticalLayout {
                                                 padding: 6px;
                                                 spacing: 5px;
@@ -1606,12 +1607,12 @@ export component AppleSettingsView inherits Rectangle {
                                                     Rectangle {
                                                         horizontal-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1;
                                                         border-width: 1.5px; border-color: root.preview-theme.c-acc;
-                                                        animate background { duration: 220ms; }
-                                                        animate border-color { duration: 220ms; }
+                                                        animate background { duration: Theme.animations ? 220ms : 0ms; }
+                                                        animate border-color { duration: Theme.animations ? 220ms : 0ms; }
                                                         VerticalLayout {
                                                             spacing: 0px;
                                                             Rectangle {
-                                                                height: 12px; background: root.preview-theme.c-acc; animate background { duration: 220ms; }
+                                                                height: 12px; background: root.preview-theme.c-acc; animate background { duration: Theme.animations ? 220ms : 0ms; }
                                                                 HorizontalLayout {
                                                                     padding-left: 4px;
                                                                     Text { text: "Coro"; color: root.preview-theme.is-light ? #ffffff : #09090b; font-size: 7.5px; font-weight: 800; vertical-alignment: center; }
@@ -1619,29 +1620,29 @@ export component AppleSettingsView inherits Rectangle {
                                                             }
                                                             VerticalLayout {
                                                                 padding: 4px; alignment: center; spacing: 2px;
-                                                                Rectangle { height: 3px; width: 85%; border-radius: 1.5px; background: root.preview-theme.c-txt; animate background { duration: 220ms; } }
-                                                                Rectangle { height: 3px; width: 62%; border-radius: 1.5px; background: root.preview-theme.c-muted; animate background { duration: 220ms; } }
+                                                                Rectangle { height: 3px; width: 85%; border-radius: 1.5px; background: root.preview-theme.c-txt; animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                                Rectangle { height: 3px; width: 62%; border-radius: 1.5px; background: root.preview-theme.c-muted; animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                                             }
                                                         }
                                                     }
                                                     Rectangle {
                                                         horizontal-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1;
-                                                        animate background { duration: 220ms; }
+                                                        animate background { duration: Theme.animations ? 220ms : 0ms; }
                                                         VerticalLayout {
                                                             spacing: 0px;
-                                                            Rectangle { height: 12px; background: root.preview-theme.c-s2; animate background { duration: 220ms; } }
+                                                            Rectangle { height: 12px; background: root.preview-theme.c-s2; animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                                             VerticalLayout {
                                                                 padding: 4px; alignment: center; spacing: 2px;
-                                                                Rectangle { height: 3px; width: 78%; border-radius: 1.5px; background: root.preview-theme.c-muted; animate background { duration: 220ms; } }
-                                                                Rectangle { height: 3px; width: 50%; border-radius: 1.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: 220ms; } }
+                                                                Rectangle { height: 3px; width: 78%; border-radius: 1.5px; background: root.preview-theme.c-muted; animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                                Rectangle { height: 3px; width: 50%; border-radius: 1.5px; background: root.preview-theme.c-muted.transparentize(0.4); animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                                             }
                                                         }
                                                     }
                                                 }
                                                 HorizontalLayout {
                                                     vertical-stretch: 1; spacing: 5px;
-                                                    Rectangle { horizontal-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1; animate background { duration: 220ms; } }
-                                                    Rectangle { horizontal-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1; animate background { duration: 220ms; } }
+                                                    Rectangle { horizontal-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1; animate background { duration: Theme.animations ? 220ms : 0ms; } }
+                                                    Rectangle { horizontal-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1; animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                                 }
                                             }
                                         }
@@ -1651,27 +1652,27 @@ export component AppleSettingsView inherits Rectangle {
                                             width: 96px;
                                             border-radius: 6px;
                                             background: root.preview-theme.c-s0;
-                                            animate background { duration: 220ms; }
+                                            animate background { duration: Theme.animations ? 220ms : 0ms; }
                                             VerticalLayout {
                                                 padding: 6px;
                                                 spacing: 5px;
-                                                Text { text: "Vista en Vivo"; color: root.preview-theme.c-muted; font-size: 8px; font-weight: 700; animate color { duration: 200ms; } }
+                                                Text { text: "Vista en Vivo"; color: root.preview-theme.c-muted; font-size: 8px; font-weight: 700; animate color { duration: Theme.animations ? 200ms : 0ms; } }
                                                 Rectangle {
                                                     height: 54px; border-radius: 4px; background: #040406;
                                                     border-width: 1px; border-color: root.preview-theme.c-acc.transparentize(0.35);
-                                                    animate border-color { duration: 220ms; }
+                                                    animate border-color { duration: Theme.animations ? 220ms : 0ms; }
                                                     VerticalLayout {
                                                         alignment: center; spacing: 2px; padding: 4px;
                                                         Text { text: "Aquí Estás"; color: #ffffff; font-size: 9px; font-weight: 800; horizontal-alignment: center; }
-                                                        Text { text: "Obrando en mí"; color: root.preview-theme.c-acc2; font-size: 7.5px; font-weight: 600; horizontal-alignment: center; animate color { duration: 200ms; } }
+                                                        Text { text: "Obrando en mí"; color: root.preview-theme.c-acc2; font-size: 7.5px; font-weight: 600; horizontal-alignment: center; animate color { duration: Theme.animations ? 200ms : 0ms; } }
                                                     }
                                                 }
                                                 Rectangle {
                                                     height: 18px; border-radius: 5px; background: root.preview-theme.c-acc;
-                                                    animate background { duration: 220ms; }
+                                                    animate background { duration: Theme.animations ? 220ms : 0ms; }
                                                     Text { text: "Proyectar"; color: root.preview-theme.is-light ? #ffffff : #09090b; font-size: 8.5px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
                                                 }
-                                                Rectangle { vertical-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1; animate background { duration: 220ms; } }
+                                                Rectangle { vertical-stretch: 1; border-radius: 4px; background: root.preview-theme.c-s1; animate background { duration: Theme.animations ? 220ms : 0ms; } }
                                             }
                                         }
                                     }
@@ -1695,8 +1696,8 @@ export component AppleSettingsView inherits Rectangle {
                                             background: root.preview-theme.c-acc.transparentize(0.78);
                                             border-width: 1px;
                                             border-color: root.preview-theme.c-acc.transparentize(0.30);
-                                            animate background   { duration: 220ms; }
-                                            animate border-color { duration: 220ms; }
+                                            animate background   { duration: Theme.animations ? 220ms : 0ms; }
+                                            animate border-color { duration: Theme.animations ? 220ms : 0ms; }
                                             HorizontalLayout {
                                                 padding-left: 9px; padding-right: 9px;
                                                 Text {
@@ -1754,7 +1755,7 @@ export component AppleSettingsView inherits Rectangle {
                                             background: sw.col;
                                             border-width: 1px;
                                             border-color: Theme.border-medium;
-                                            animate background { duration: 220ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                                            animate background { duration: Theme.animations ? 220ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
                                         }
                                         Text {
                                             text: sw.label;
@@ -1879,7 +1880,7 @@ export component AppleSettingsView inherits Rectangle {
                     // ── Controles de Efectos Visuales Liquid Glass ──
                     AppleInsetGroup {
                         header: @tr("EFECTOS VISUALES Y LIQUID GLASS");
-                        footer: @tr("Puedes desactivar las transparencias o los brillos blancos superiores si prefieres un estilo sólido o para ahorrar aún más recursos en PCs modestas.");
+                        footer: @tr("Puedes desactivar las transparencias, los brillos o las animaciones si prefieres un estilo sólido o para ahorrar recursos en PCs modestas.");
 
                         AppleSwitchRow {
                             title: @tr("Transparencias Liquid Glass");
@@ -1906,6 +1907,16 @@ export component AppleSettingsView inherits Rectangle {
                             subtitle: @tr("Resplandor sutil del color de acento detrás de los paneles principales");
                             active-color: #34c759;
                             checked <=> root.enable-ambient-bg;
+                            toggled(v) => { root.visual-effects-changed(); }
+                        }
+
+                        AppleDivider {}
+
+                        AppleSwitchRow {
+                            title: @tr("Animaciones de la interfaz");
+                            subtitle: @tr("Transiciones de menús, botones y paneles. Desactívalas en equipos de gama baja (no afecta a las transiciones de la proyección)");
+                            active-color: #ff9f0a;
+                            checked <=> root.enable-animations;
                             toggled(v) => { root.visual-effects-changed(); }
                         }
                     }
@@ -2001,8 +2012,8 @@ export component AppleSettingsView inherits Rectangle {
                                     border-color: is-pub
                                         ? Theme.live-green.transparentize(0.25)
                                         : (is-stg ? #f59e0b99 : Theme.border-subtle);
-                                    animate background { duration: 160ms; }
-                                    animate border-color { duration: 160ms; }
+                                    animate background { duration: Theme.animations ? 160ms : 0ms; }
+                                    animate border-color { duration: Theme.animations ? 160ms : 0ms; }
 
                                     VerticalLayout {
                                         padding: 10px;

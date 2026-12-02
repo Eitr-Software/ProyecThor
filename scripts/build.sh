@@ -82,7 +82,7 @@ build_windows_mingw() {
 
     # Si build-win/ viene de Windows (MSVC u otra ruta), límpialo antes de reconfigurar con MinGW.
     if [ -f "$PROJECT_ROOT/build-win/CMakeCache.txt" ]; then
-        if ! grep -q "CMAKE_CXX_COMPILER:FILEPATH=.*x86_64-w64-mingw32" "$PROJECT_ROOT/build-win/CMakeCache.txt" \
+        if ! grep -q "x86_64-w64-mingw32" "$PROJECT_ROOT/build-win/CMakeCache.txt" \
            || ! grep -q "CMAKE_HOME_DIRECTORY:INTERNAL=$PROJECT_ROOT" "$PROJECT_ROOT/build-win/CMakeCache.txt"; then
             echo "[BUILD] Detectada caché antigua/incompatible en build-win/ (MSVC o ruta distinta); limpiando..."
             rm -rf "$PROJECT_ROOT/build-win"

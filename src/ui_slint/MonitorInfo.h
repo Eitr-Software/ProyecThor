@@ -45,16 +45,18 @@ int DefaultStageMonitorIndex(const std::vector<MonitorInfo>& monitors, int audie
 // (p. ej. "DP-9 (VG27AQ1A) • 2560×1440").
 std::string FormatMonitorDetail(const MonitorInfo& m);
 
-// Devuelve true si el compositor gestiona el posicionamiento de ventanas vía IPC
-// (p. ej. Hyprland en Wayland, donde window.set_position() es ignorado).
-bool IsCompositorManagedPlacement();
+// true si la colocación debe confirmarse con MoveWindowToMonitorNative antes de
+// pedir pantalla completa (Hyprland: set_position() se ignora; Windows: hace falta
+// el HWND real para mover la ventana con coordenadas físicas actualizadas).
+bool PlacementNeedsNativeMove();
 
-// En compositores Wayland donde set_position() es ignorado (p. ej. Hyprland),
-// mueve la ventana del proceso actual identificada por su título al monitor
-// seleccionado sin robar el foco del operador.
-// Devuelve true si el compositor gestionó el movimiento; false si no aplica o
-// la ventana aún no fue mapeada.
-bool MoveWindowToMonitorOnCompositor(const std::string& windowTitle,
-                                     const MonitorInfo& targetMonitor);
+// Mueve la ventana de este proceso con el título indicado al monitor destino usando
+// la API nativa (Hyprland IPC o Win32), sin robar el foco del operador.
+// `offset` desplaza la esquina superior izquierda (modo ventana).
+// Devuelve true solo si la ventana existe y quedó en ese monitor; false si no aplica
+// en esta plataforma o la ventana aún no fue mapeada.
+bool MoveWindowToMonitorNative(const std::string& windowTitle,
+                               const MonitorInfo& targetMonitor,
+                               int offset);
 
 } // namespace ProyecThor::SlintUI

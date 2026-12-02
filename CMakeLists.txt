@@ -309,8 +309,11 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintVideoPlayer.cpp
                 src/ui_slint/SlintWebEngine.cpp
                 src/ui_slint/SlintMobileServer.cpp
+                src/ui_slint/SlintBibleRemote.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/core/io/BibleXmlIO.cpp
+                src/core/BibleSearch.cpp
+                src/core/io/BibleEdits.cpp
                 src/core/NetworkStreamServer.cpp
                 src/core/FrameEncodeWorker.cpp
                 src/core/ChatMessageStore.cpp
@@ -329,8 +332,11 @@ if(PROYECTHOR_BUILD_SLINT)
                 src/ui_slint/SlintVideoPlayer.cpp
                 src/ui_slint/SlintWebEngine.cpp
                 src/ui_slint/SlintMobileServer.cpp
+                src/ui_slint/SlintBibleRemote.cpp
                 src/ui_slint/MonitorInfo.cpp
                 src/core/io/BibleXmlIO.cpp
+                src/core/BibleSearch.cpp
+                src/core/io/BibleEdits.cpp
                 src/core/NetworkStreamServer.cpp
                 src/core/FrameEncodeWorker.cpp
                 src/core/ChatMessageStore.cpp

@@ -12,6 +12,7 @@
 #include "SlintVideoPlayer.h"
 #include "SlintWebEngine.h"
 #include "SlintMobileServer.h"
+#include "SlintBibleRemote.h"
 #include "MonitorInfo.h"
 #include "NetworkStreamServer.h"
 #include "FrameEncodeWorker.h"
@@ -19,6 +20,7 @@
 #include "ChatMessageStore.h"
 #include "PluginManager.h"
 #include "BibleTypes.h"
+#include "BibleSearch.h"
 #include <map>
 
 namespace ProyecThor::SlintUI {
@@ -54,6 +56,8 @@ private:
         std::string path;
         int         bibleBookIdx = -1;
         int         bibleChapter = 1;
+        std::string bibleRef;          // cita concreta ("Juan 3:16-18"); vacía = capítulo entero
+        bool        fromNote = false;  // la gestiona el pósit de citas (se resincroniza sola)
     };
 
     struct SavedPad {
@@ -302,6 +306,20 @@ private:
     void SearchBible(const std::string& query);
     void AddCurrentVerseToFavorites();
     void PushBibleHistory(const std::string& badge, const std::string& body, const std::string& ref);
+    // Buscador de citas (autocompletado) y buscador de palabras
+    void UpdateBibleSuggestions(const ProyecThor::Bible::ReferenceQuery& rq);
+    void AcceptBibleSuggestion(int idx);
+    void RunBibleWordSearch(const std::string& query);
+    void OpenBibleWordHit(int idx, bool project);
+    // Navega a libro/capítulo/versículo (1-based; verse <= 0 = ninguno). part = trozo
+    // del versículo cuando el texto se divide en varias diapositivas.
+    void NavigateBibleTo(int bookIdx, int chapter, int verse, int part = 0);
+    void ProjectBibleRange(int bookIdx, int chapter, int verseStart, int verseEnd);
+    void RefreshLiveBibleText();
+    void UpdateBibleLiveIndex();
+    // Edición de versículos (correcciones guardadas en <bibles>/edits/*.json)
+    void OpenBibleVerseEditor(int slideIdx);
+    void SaveBibleVerseEdit(const std::string& newText, bool restoreOriginal);
 
     // Media Preview & Video Queue (MonitorQueueEngine parity)
     void ProjectSelectedMedia();
@@ -516,6 +534,13 @@ private:
     void ToggleChatServer();
     void ToggleMobileServer();
     void RegenerateMobilePin();
+    // Control remoto web de la Biblia (celular, puerto 8091). Se ejecuta en el hilo de UI.
+    void ToggleBibleRemote();
+    void SyncBibleNoteToQueue();
+    void ActivateBibleRefQueueItem(const ServiceQueueEntry& q);
+    std::string HandleBibleRemote(const std::string& action, const std::string& argsJson);
+    std::string BibleRemoteStateJson();
+    bool EnsureBibleTabForRemote();
     void RefreshChatLog();
     void SendOscCommand(const std::string& host, const std::string& portStr,
                         const std::string& address, const std::string& args);
@@ -583,6 +608,14 @@ private:
     bool PositionStageOnSelectedMonitor(bool wantFullscreen);
     void MoveProjectorToSelectedMonitorLive();
     void MoveStageToSelectedMonitorLive();
+    // Coloca la ventana de salida (Público o Stage) en su monitor y SOLO después
+    // aplica pantalla completa: en Wayland/Windows el fullscreen se ancla al monitor
+    // donde está la ventana en ese instante. Reintenta hasta que la ventana nativa
+    // exista; un contador de generación cancela intentos obsoletos.
+    void PlaceOutputWindow(bool stage, bool wantFullscreen);
+    void PlacementStep(bool stage, bool wantFullscreen, uint64_t gen, int attempt);
+    uint64_t m_ProjectorPlaceGen = 0;
+    uint64_t m_StagePlaceGen     = 0;
     int  m_BgScaleMode      = 0;
     int  m_OutputResPreset  = 1; // 0=720p, 1=1080p, 2=16:10, 3=4:3, 4=2160p
     int  m_TargetFps        = 60; // 30, 60, 120
@@ -595,6 +628,7 @@ private:
     bool  m_SmoothMotion60    = false; // Real-time 24/30 -> 60 FPS motion interpolation
     bool  m_EnableGlassTranslucency = true;
     bool  m_EnableGlassSheen        = true;
+    bool  m_EnableAnimations        = true;
     bool  m_EnableAmbientBg         = true;
     uint64_t m_DeliveredVideoSeq = 0;
     // Último instante (steady_clock, ms) en que se entregó un cuadro a la
@@ -772,6 +806,17 @@ private:
     ProyecThor::UI::BibleData m_Bible;
     int                       m_CurrentBibleBookIdx = -1;
     int                       m_CurrentBibleChapter = 1;
+    ProyecThor::Bible::WordIndex          m_BibleWordIndex;
+    std::vector<ProyecThor::Bible::WordHit> m_BibleWordHits;
+    std::map<std::string, std::string>    m_BibleOriginals;   // clave -> texto original
+    std::vector<std::string>              m_BibleSuggestionFills;
+    slint::Timer                          m_BibleWordTimer;
+    // Pósit de citas del sermón
+    std::string                           m_BibleNoteText;
+    std::set<std::string>                 m_BibleNoteShown;   // citas ya proyectadas (✓)
+    slint::Timer                          m_BibleNoteTimer;
+    int m_BibleEditBook = -1, m_BibleEditChapter = -1, m_BibleEditVerse = -1; // índices 0-based
+    int m_LiveBiblePart = 0; // trozo del versículo en vivo (si se divide en varias diapositivas)
 
     // Video / Image playback + Hover preview player
     SlintVideoPlayer m_Player;
@@ -789,6 +834,7 @@ private:
     ProyecThor::Core::NetworkStreamServer                  m_ChatServer;
     ProyecThor::Core::ChatMessageStore                     m_ChatStore;
     SlintMobileServer                                      m_MobileServer;
+    SlintBibleRemote                                       m_BibleRemote;
     uint64_t                                               m_StreamVersion    = 1;
     uint64_t                                               m_SnapTransTrigger = 0;
     std::mutex                                             m_LiveSnapMutex;

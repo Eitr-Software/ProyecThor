@@ -1,6 +1,7 @@
 #include "SlintApp.h"
 #include "AppPaths.h"
 #include "BibleXmlIO.h"
+#include "BibleEdits.h"
 #include "OSCSender.h"
 #include "Version.h"
 #include "stb_image.h"
@@ -566,6 +567,12 @@ SlintApp::SlintApp()
         }
     });
 
+    // Control remoto web de la Biblia: comparte el PIN del servidor de celular.
+    m_BibleRemote.SetPinProvider([this]() { return m_MobileServer.GetPairingPin(); });
+    m_BibleRemote.SetHandler([this](const std::string& action, const std::string& args) {
+        return HandleBibleRemote(action, args);
+    });
+
     // Configure default ImGui StreamingPanel LAN config (1280x720, Normal MJPEG 30fps, 80% JPEG)
     m_LanConfig.sendBackground  = true;
     m_LanConfig.transparentMode = false;
@@ -605,6 +612,7 @@ SlintApp::~SlintApp() {
         m_LanServer.reset();
     }
     m_ChatServer.Stop();
+    m_BibleRemote.Stop();
     m_MobileServer.Stop();
     m_SplashTimer.reset();
     m_TickTimer.reset();
@@ -839,7 +847,11 @@ void SlintApp::BindCallbacks() {
     m_Main->on_bible_search_submitted([this](slint::SharedString q) { SearchBible(std::string(q)); });
     m_Main->on_bible_search_edited([this](slint::SharedString q) { OnBibleSearchEdited(std::string(q)); });
     m_Main->on_bible_filter_changed([this](int) {
-        RefreshBibleBooks(std::string(m_Main->get_bible_search_query()));
+        RefreshBibleBooks();
+        // Mantiene resaltado el libro abierto si sigue visible con el nuevo filtro.
+        auto it = std::find(m_BibleFilteredBookIndices.begin(), m_BibleFilteredBookIndices.end(), m_CurrentBibleBookIdx);
+        m_Main->set_selected_bible_book_idx(it != m_BibleFilteredBookIndices.end()
+            ? static_cast<int>(it - m_BibleFilteredBookIndices.begin()) : -1);
     });
     m_Main->on_bible_book_selected([this](int idx) { SelectBibleBook(idx); });
     m_Main->on_bible_chapter_changed([this](int chap) {
@@ -848,15 +860,50 @@ void SlintApp::BindCallbacks() {
         }
     });
     m_Main->on_bible_favorite_current([this]() { AddCurrentVerseToFavorites(); });
+    m_Main->on_bible_suggestion_accepted([this](int idx) { AcceptBibleSuggestion(idx); });
+    m_Main->on_bible_word_search_edited([this](slint::SharedString q) {
+        // Debounce: busca 180 ms después de la última tecla para no recorrer
+        // la Biblia entera en cada pulsación.
+        std::string query(q);
+        m_BibleWordTimer.start(slint::TimerMode::SingleShot, std::chrono::milliseconds(180),
+            [this, query]() { RunBibleWordSearch(query); });
+    });
+    m_Main->on_bible_word_hit_clicked([this](int idx, bool project) { OpenBibleWordHit(idx, project); });
+    m_Main->on_bible_note_edited([this](slint::SharedString t) {
+        m_BibleNoteText = std::string(t);
+        // Debounce: sincroniza la cola 400 ms después de la última tecla.
+        m_BibleNoteTimer.start(slint::TimerMode::SingleShot, std::chrono::milliseconds(400),
+            [this]() { SyncBibleNoteToQueue(); SavePersistedState(); });
+    });
+    m_Main->on_bible_note_reset_shown([this]() {
+        m_BibleNoteShown.clear();
+        RefreshQueueModel();
+    });
+    m_Main->on_bible_verse_edit([this](int idx) { OpenBibleVerseEditor(idx); });
+    m_Main->on_bible_verse_edit_save([this](slint::SharedString t) { SaveBibleVerseEdit(std::string(t), false); });
+    m_Main->on_bible_verse_edit_restore([this]() { SaveBibleVerseEdit("", true); });
+    m_Main->on_bible_verse_favorite([this](int idx) {
+        auto slide = m_SlidesModel->row_data(idx);
+        if (!slide) return;
+        for (size_t i = 0; i < m_BibleFavoritesModel->row_count(); ++i) {
+            if (auto f = m_BibleFavoritesModel->row_data(i); f && f->badge == slide->badge) {
+                m_BibleFavoritesModel->erase(i); // segundo clic: lo quita
+                return;
+            }
+        }
+        m_BibleFavoritesModel->insert(0, *slide);
+    });
     m_Main->on_bible_history_clicked([this](int idx) {
         if (auto item = m_BibleHistoryModel->row_data(idx)) {
             m_RawLiveText = std::string(item->body);
             m_RawLiveRef  = std::string(item->ref_text);
             m_LiveIsBible = true;
+            m_LiveBiblePart = 0;
             for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
                 if (!IsScreenTargeted(i)) continue;
                 SetScreenLiveText(m_Screens[i], m_RawLiveText, m_RawLiveRef, true);
             }
+            UpdateBibleLiveIndex();
             SyncScreenOutputs();
             TriggerSlideTransition();
         }
@@ -866,10 +913,12 @@ void SlintApp::BindCallbacks() {
             m_RawLiveText = std::string(item->body);
             m_RawLiveRef  = std::string(item->ref_text);
             m_LiveIsBible = true;
+            m_LiveBiblePart = 0;
             for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
                 if (!IsScreenTargeted(i)) continue;
                 SetScreenLiveText(m_Screens[i], m_RawLiveText, m_RawLiveRef, true);
             }
+            UpdateBibleLiveIndex();
             SyncScreenOutputs();
             TriggerSlideTransition();
         }
@@ -1630,6 +1679,7 @@ void SlintApp::BindCallbacks() {
     m_Main->on_toggle_chat_server([this]() { ToggleChatServer(); });
     m_Main->on_toggle_mobile_server([this]() { ToggleMobileServer(); });
     m_Main->on_regenerate_mobile_pin([this]() { RegenerateMobilePin(); });
+    m_Main->on_toggle_bible_remote([this]() { ToggleBibleRemote(); });
     m_Main->on_send_chat_message([this](slint::SharedString msg) {
         m_ChatStore.PostChatMessage("PC Operador", std::string(msg));
         RefreshChatLog();
@@ -1692,23 +1742,13 @@ void SlintApp::BindCallbacks() {
     });
     m_Main->on_fullscreen_changed([this](bool fs) {
         if (m_ProjectorVisible) {
-            if (fs) {
-                MoveProjectorToSelectedMonitorLive();
-            } else {
-                m_Projector->window().set_fullscreen(false);
-                PositionProjectorOnSelectedMonitor(false);
-            }
+            PlaceOutputWindow(false, fs);
         }
         SavePersistedState();
     });
     m_Main->on_stage_fullscreen_changed([this](bool fs) {
         if (m_StageVisible) {
-            if (fs) {
-                MoveStageToSelectedMonitorLive();
-            } else {
-                m_Stage->window().set_fullscreen(false);
-                PositionStageOnSelectedMonitor(false);
-            }
+            PlaceOutputWindow(true, fs);
         }
         SavePersistedState();
     });
@@ -1780,6 +1820,8 @@ void SlintApp::BindCallbacks() {
         m_EnableGlassTranslucency = m_Main->get_enable_glass_translucency();
         m_EnableGlassSheen        = m_Main->get_enable_glass_sheen();
         m_EnableAmbientBg         = m_Main->get_enable_ambient_bg();
+        m_EnableAnimations        = m_Main->get_enable_animations();
+        m_Main->global<Theme>().set_animations(m_EnableAnimations);
         ApplyThemePreset(m_ActiveThemeIdx);
         SavePersistedState();
     });
@@ -2105,6 +2147,13 @@ void SlintApp::ProjectSlide(int index) {
     m_LiveIsBible = (m_ActiveTab == 1);
     m_RawLiveText = std::string(slide->body);
     m_RawLiveRef  = std::string(slide->ref_text);
+    m_LiveBiblePart = 0;
+    for (int k = index - 1; k >= 0; --k) {
+        auto prev = m_SlidesModel->row_data(k);
+        if (!prev || prev->ref_text != slide->ref_text) break;
+        ++m_LiveBiblePart;
+    }
+    UpdateBibleLiveIndex();
 
     for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
         if (!IsScreenTargeted(i)) continue;
@@ -2141,6 +2190,7 @@ void SlintApp::ClearText() {
         m_RawLiveRef.clear();
         m_LiveIsBible = false;
         m_Main->set_active_slide_index(-1);
+        m_Main->set_bible_live_slide_idx(-1);
     }
     for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
         if (!IsScreenTargeted(i)) continue;
@@ -3202,44 +3252,10 @@ void SlintApp::ToggleAudienceWindow() {
         m_Player.SetScaleMode(m_BgScaleMode);
         m_Projector->set_bg_scale_mode(m_BgScaleMode);
         m_Projector->show();
-        const bool wantFs = m_Main->get_fullscreen_output();
-        const bool compositorManaged = IsCompositorManagedPlacement();
-        // Coloca la ventana en el monitor elegido (por defecto la pantalla secundaria)
-        // antes de ir a pantalla completa, para que no se abra en el monitor equivocado.
-        bool placed = PositionProjectorOnSelectedMonitor(wantFs);
-        if (!compositorManaged || placed) {
-            m_Projector->window().set_fullscreen(wantFs);
-        }
-        m_Projector->invoke_focus_window();
-        // Wayland / Hyprland y mixed-DPI Windows: re-aplica posición, pantalla completa
-        // y foco una vez que la superficie nativa haya terminado de mapearse.
-        auto aliveFlag = m_AppAliveFlag;
-        slint::ComponentWeakHandle<ProjectorWindow> weakProj(m_Projector);
-        slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakProj, wantFs, compositorManaged]() {
-            if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
-            if (!m_ProjectorVisible) return;
-            if (auto locked = weakProj.lock()) {
-                bool ok = PositionProjectorOnSelectedMonitor(wantFs);
-                if (wantFs) {
-                    (*locked)->window().set_fullscreen(true);
-                }
-                (*locked)->invoke_focus_window();
-                // Si el compositor Wayland aún no había registrado la ventana a los 60 ms,
-                // reintenta una vez más a los 160 ms.
-                if (compositorManaged && !ok) {
-                    slint::Timer::single_shot(std::chrono::milliseconds(160), [this, aliveFlag, weakProj, wantFs]() {
-                        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
-                        if (!m_ProjectorVisible) return;
-                        if (auto locked2 = weakProj.lock()) {
-                            PositionProjectorOnSelectedMonitor(wantFs);
-                            if (wantFs) (*locked2)->window().set_fullscreen(true);
-                            (*locked2)->invoke_focus_window();
-                        }
-                    });
-                }
-            }
-        });
+        // Mueve al monitor elegido y luego aplica fullscreen (ver PlaceOutputWindow).
+        PlaceOutputWindow(false, m_Main->get_fullscreen_output());
     } else {
+        ++m_ProjectorPlaceGen; // cancela una colocación pendiente
         m_Projector->window().set_fullscreen(false);
         m_Projector->hide();
         UpdatePlayerRenderSize();
@@ -3648,38 +3664,9 @@ void SlintApp::ToggleStageWindow() {
     m_Main->set_stage_live(m_StageVisible);
     if (m_StageVisible) {
         m_Stage->show();
-        const bool wantFs = m_Main->get_stage_fullscreen();
-        const bool compositorManaged = IsCompositorManagedPlacement();
-        bool placed = PositionStageOnSelectedMonitor(wantFs);
-        if (!compositorManaged || placed) {
-            m_Stage->window().set_fullscreen(wantFs);
-        }
-        m_Stage->invoke_focus_window();
-        auto aliveFlag = m_AppAliveFlag;
-        slint::ComponentWeakHandle<StageWindow> weakStage(m_Stage);
-        slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakStage, wantFs, compositorManaged]() {
-            if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
-            if (!m_StageVisible) return;
-            if (auto locked = weakStage.lock()) {
-                bool ok = PositionStageOnSelectedMonitor(wantFs);
-                if (wantFs) {
-                    (*locked)->window().set_fullscreen(true);
-                }
-                (*locked)->invoke_focus_window();
-                if (compositorManaged && !ok) {
-                    slint::Timer::single_shot(std::chrono::milliseconds(160), [this, aliveFlag, weakStage, wantFs]() {
-                        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
-                        if (!m_StageVisible) return;
-                        if (auto locked2 = weakStage.lock()) {
-                            PositionStageOnSelectedMonitor(wantFs);
-                            if (wantFs) (*locked2)->window().set_fullscreen(true);
-                            (*locked2)->invoke_focus_window();
-                        }
-                    });
-                }
-            }
-        });
+        PlaceOutputWindow(true, m_Main->get_stage_fullscreen());
     } else {
+        ++m_StagePlaceGen;
         m_Stage->window().set_fullscreen(false);
         m_Stage->hide();
     }
@@ -3952,6 +3939,10 @@ void SlintApp::AddCurrentToQueue() {
 void SlintApp::ActivateQueueItem(int index) {
     if (index < 0 || index >= static_cast<int>(m_Queue.size())) return;
     const auto q = m_Queue[index];
+    if (q.tab == 1 && !q.bibleRef.empty()) {
+        ActivateBibleRefQueueItem(q);
+        return;
+    }
 
     if (q.tab == 9) {
         if (!m_MusicScanned) ScanMusicTracks();
@@ -3990,7 +3981,11 @@ void SlintApp::RefreshQueueModel() {
     for (const auto& q : m_Queue) {
         QueueItem item;
         item.title = slint::SharedString(q.title);
-        item.kind  = slint::SharedString(q.kind);
+        if (q.fromNote) {
+            item.kind = slint::SharedString(m_BibleNoteShown.count(q.bibleRef) ? "✓ CITA" : "CITA");
+        } else {
+            item.kind = slint::SharedString(q.kind);
+        }
         m_QueueModel->push_back(item);
     }
 }
@@ -4560,6 +4555,11 @@ void SlintApp::LoadPersistedState() {
         m_Main->set_enable_glass_translucency(m_EnableGlassTranslucency);
         m_Main->set_enable_glass_sheen(m_EnableGlassSheen);
         m_Main->set_enable_ambient_bg(m_EnableAmbientBg);
+        m_EnableAnimations = j.value("enableAnimations", true);
+        m_BibleNoteText    = j.value("bibleNoteText", std::string());
+        m_Main->set_bible_note_text(slint::SharedString(m_BibleNoteText));
+        m_Main->set_enable_animations(m_EnableAnimations);
+        m_Main->global<Theme>().set_animations(m_EnableAnimations);
         bool showTut = j.value("showTutorialOnStart", true);
         m_Main->set_show_tutorial_on_start(showTut);
         m_Main->set_tutorial_dont_show_again(!showTut);
@@ -4737,6 +4737,8 @@ void SlintApp::SavePersistedState() {
     j["themeIdx"]        = m_ActiveThemeIdx;
     j["enableGlassTranslucency"] = m_EnableGlassTranslucency;
     j["enableGlassSheen"]        = m_EnableGlassSheen;
+    j["enableAnimations"]        = m_EnableAnimations;
+    j["bibleNoteText"]           = m_BibleNoteText;
     j["enableAmbientBg"]         = m_EnableAmbientBg;
     j["musicScanFolders"] = m_MusicScanFolders;
     j["songScanFolders"]  = m_SongScanFolders;
@@ -5071,9 +5073,77 @@ void SlintApp::ScanBibles() {
     }
 }
 
+namespace {
+
+int BibleCanonOf(const ProyecThor::UI::BibleData& bible, int bookIdx) {
+    int c = bible.books[bookIdx].canonicalNumber;
+    return (c >= 1 && c <= 66) ? c : bookIdx + 1;
+}
+
+struct BibleSectionInfo { const char* name; uint32_t rgb; };
+
+// Secciones del canon protestante (por número canónico) con su color.
+BibleSectionInfo BibleSectionOf(int canon) {
+    if (canon <= 5)  return { "Pentateuco",        0xf59e0b };
+    if (canon <= 17) return { "Históricos",        0xfb923c };
+    if (canon <= 22) return { "Poéticos",          0xa78bfa };
+    if (canon <= 27) return { "Profetas mayores",  0xf472b6 };
+    if (canon <= 39) return { "Profetas menores",  0xe879f9 };
+    if (canon <= 43) return { "Evangelios",        0x38bdf8 };
+    if (canon == 44) return { "Hechos",            0x22d3ee };
+    if (canon <= 57) return { "Epístolas paulinas", 0x34d399 };
+    if (canon <= 65) return { "Epístolas generales", 0x4ade80 };
+    return { "Profecía", 0xf87171 };
+}
+
+std::string BibleRefLabel(const ProyecThor::UI::BookData& book, int chapter, int verse = -1, int verseEnd = -1) {
+    std::string s = book.name + " " + std::to_string(chapter);
+    if (verse >= 1) s += ":" + std::to_string(verse);
+    if (verseEnd > verse && verse >= 1) s += "-" + std::to_string(verseEnd);
+    return s;
+}
+
+std::string ShortenUtf8(const std::string& s, size_t maxBytes) {
+    if (s.size() <= maxBytes) return s;
+    size_t cut = maxBytes;
+    while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80) --cut;
+    return s.substr(0, cut) + "…";
+}
+
+// Índice 0-based del versículo con ese número (los XML pueden saltarse números).
+int FindVerseIdx(const ProyecThor::UI::ChapterData& ch, int verseNumber) {
+    for (int i = 0; i < static_cast<int>(ch.verses.size()); ++i)
+        if (ch.verses[i].number == verseNumber) return i;
+    return -1;
+}
+
+} // namespace
+
 void SlintApp::LoadSelectedBible(int versionIdx) {
     if (versionIdx < 0 || versionIdx >= static_cast<int>(m_BiblePaths.size())) return;
-    if (!ProyecThor::UI::XmlIO::LoadBible(m_BiblePaths[versionIdx], m_Bible)) return;
+
+    // Recuerda libro/capítulo/versículo actuales para conservarlos en la nueva versión.
+    int prevCanon = -1, prevChapter = m_CurrentBibleChapter, prevVerse = -1, prevPart = 0;
+    if (m_CurrentBibleBookIdx >= 0 && m_CurrentBibleBookIdx < static_cast<int>(m_Bible.books.size())) {
+        prevCanon = BibleCanonOf(m_Bible, m_CurrentBibleBookIdx);
+        const int act = m_Main->get_active_slide_index();
+        if (act >= 0 && act < static_cast<int>(m_SlidesModel->row_count())) {
+            if (auto s = m_SlidesModel->row_data(act)) {
+                prevVerse = s->verse_num;
+                for (int k = act - 1; k >= 0; --k) {
+                    auto p = m_SlidesModel->row_data(k);
+                    if (!p || p->verse_num != prevVerse) break;
+                    ++prevPart;
+                }
+            }
+        }
+    }
+
+    ProyecThor::UI::BibleData loaded;
+    if (!ProyecThor::UI::XmlIO::LoadBible(m_BiblePaths[versionIdx], loaded)) return;
+    ProyecThor::UI::BibleEdits::Apply(m_BiblePaths[versionIdx], loaded, m_BibleOriginals);
+    m_Bible = std::move(loaded);
+    m_BibleWordIndex.Build(m_Bible);
 
     m_CurrentBibleVersionIdx = versionIdx;
     m_Main->set_selected_bible_version_idx(versionIdx);
@@ -5093,207 +5163,788 @@ void SlintApp::LoadSelectedBible(int versionIdx) {
     }
     m_CurrentBibleBookIdx = -1;
     RefreshBibleBooks();
-    if (!m_BibleFilteredBookIndices.empty()) {
-        m_Main->set_selected_bible_book_idx(0);
-        SelectBibleBook(0);
-    }
-}
+    if (m_Bible.books.empty()) return;
 
-static void ParseBibleCitation(const std::string& qLower, std::string& outBookPart, int& outChap, int& outVerse) {
-    outBookPart.clear();
-    outChap = -1;
-    outVerse = -1;
-
-    std::string tmp = qLower;
-    for (char& ch : tmp) {
-        if (ch == ':' || ch == ',' || ch == '.') ch = ' ';
-    }
-    std::istringstream iss(tmp);
-    std::vector<std::string> tokens;
-    std::string tok;
-    while (iss >> tok) tokens.push_back(tok);
-
-    std::vector<int> nums;
-    while (!tokens.empty() && std::all_of(tokens.back().begin(), tokens.back().end(),
-                                          [](unsigned char c) { return std::isdigit(c); })) {
-        try { nums.insert(nums.begin(), std::stoi(tokens.back())); } catch (...) {}
-        tokens.pop_back();
-        if (nums.size() == 2) break;
-    }
-    if (!tokens.empty() && !nums.empty()) {
-        for (size_t i = 0; i < tokens.size(); ++i) {
-            if (i > 0) outBookPart += " ";
-            outBookPart += tokens[i];
+    int target = 0;
+    if (prevCanon > 0) {
+        for (int i = 0; i < static_cast<int>(m_Bible.books.size()); ++i) {
+            if (BibleCanonOf(m_Bible, i) == prevCanon) { target = i; break; }
         }
-        outChap  = nums[0];
-        outVerse = (nums.size() >= 2) ? nums[1] : -1;
     }
+    NavigateBibleTo(target, prevCanon > 0 ? prevChapter : 1, prevVerse, prevPart);
+
+    const std::string wq(m_Main->get_bible_word_query());
+    if (!wq.empty()) RunBibleWordSearch(wq);
+    SyncBibleNoteToQueue();
+    // Lo que está en vivo pasa a mostrarse en la nueva versión, sin transición.
+    RefreshLiveBibleText();
 }
 
 void SlintApp::RefreshBibleBooks(const std::string& bookFilter) {
     m_BibleBooksModel->clear();
     m_BibleFilteredBookIndices.clear();
-    int filter = m_Main->get_bible_testament_filter(); // 0=Todos, 1=AT, 2=NT
+    const int filter = m_Main->get_bible_testament_filter(); // 0=Todos, 1=AT, 2=NT
 
-    std::string q = ToLowerUtf8(bookFilter);
-    while (!q.empty() && q.front() == ' ') q.erase(q.begin());
-    while (!q.empty() && q.back() == ' ')  q.pop_back();
-    std::string bookPart;
-    int cNum = -1, vNum = -1;
-    ParseBibleCitation(q, bookPart, cNum, vNum);
-    const std::string queryBook = (!bookPart.empty() && cNum >= 1) ? bookPart : q;
+    // Con texto: libros que encajan por nombre o abreviatura (sin acentos), mejor primero.
+    std::vector<int> order;
+    if (!bookFilter.empty()) {
+        order = ProyecThor::Bible::MatchBooks(m_Bible, bookFilter);
+    } else {
+        for (int i = 0; i < static_cast<int>(m_Bible.books.size()); ++i) order.push_back(i);
+    }
 
-    std::vector<int> prefixMatches;
-    std::vector<int> containsMatches;
-    for (int i = 0; i < static_cast<int>(m_Bible.books.size()); ++i) {
+    std::string prevSection;
+    for (int i : order) {
         const auto& b = m_Bible.books[i];
-        bool isNT = (b.canonicalNumber >= 40) || (b.canonicalNumber == 0 && i >= 39);
+        const int canon = BibleCanonOf(m_Bible, i);
+        const bool isNT = canon >= 40;
         if (filter == 1 && isNT)  continue;
         if (filter == 2 && !isNT) continue;
 
-        if (queryBook.empty()) {
-            prefixMatches.push_back(i);
-            continue;
-        }
-        std::string bLow = ToLowerUtf8(b.name);
-        if (bLow.find(queryBook) == 0) {
-            prefixMatches.push_back(i);
-        } else if (bLow.find(queryBook) != std::string::npos) {
-            containsMatches.push_back(i);
-        }
-    }
-
-    auto appendBook = [&](int i) {
-        const auto& b = m_Bible.books[i];
-        bool isNT = (b.canonicalNumber >= 40) || (b.canonicalNumber == 0 && i >= 39);
+        const auto sec = BibleSectionOf(canon);
         m_BibleFilteredBookIndices.push_back(i);
         BibleBookItem item;
-        item.name     = slint::SharedString(b.name);
-        item.chapters = static_cast<int>(b.chapters.size());
-        item.is_nt    = isNT;
+        item.name          = slint::SharedString(b.name);
+        item.chapters      = static_cast<int>(b.chapters.size());
+        item.is_nt         = isNT;
+        item.section       = slint::SharedString(sec.name);
+        item.section_start = bookFilter.empty() && prevSection != sec.name;
+        item.accent        = slint::Color::from_rgb_uint8((sec.rgb >> 16) & 0xFF, (sec.rgb >> 8) & 0xFF, sec.rgb & 0xFF);
+        prevSection        = sec.name;
         m_BibleBooksModel->push_back(item);
-    };
-    for (int idx : prefixMatches)   appendBook(idx);
-    for (int idx : containsMatches) appendBook(idx);
+    }
 }
 
 void SlintApp::SelectBibleBook(int filteredBookIdx) {
     if (filteredBookIdx < 0 || filteredBookIdx >= static_cast<int>(m_BibleFilteredBookIndices.size())) return;
-    int realBookIdx = m_BibleFilteredBookIndices[filteredBookIdx];
-    if (realBookIdx < 0 || realBookIdx >= static_cast<int>(m_Bible.books.size())) return;
+    NavigateBibleTo(m_BibleFilteredBookIndices[filteredBookIdx], 1, -1);
+}
 
-    m_CurrentBibleBookIdx = realBookIdx;
-    int chapCount = static_cast<int>(m_Bible.books[realBookIdx].chapters.size());
-    m_Main->set_chapter_count(std::max(1, chapCount));
-    m_Main->set_selected_chapter(1);
+void SlintApp::NavigateBibleTo(int bookIdx, int chapter, int verse, int part) {
+    if (bookIdx < 0 || bookIdx >= static_cast<int>(m_Bible.books.size())) return;
 
-    m_BibleChaptersModel->clear();
-    for (int c = 1; c <= chapCount; ++c) {
-        m_BibleChaptersModel->push_back(c);
+    auto it = std::find(m_BibleFilteredBookIndices.begin(), m_BibleFilteredBookIndices.end(), bookIdx);
+    if (it == m_BibleFilteredBookIndices.end()) {
+        // El libro estaba oculto por el filtro AT/NT: se quita el filtro.
+        m_Main->set_bible_testament_filter(0);
+        RefreshBibleBooks();
+        it = std::find(m_BibleFilteredBookIndices.begin(), m_BibleFilteredBookIndices.end(), bookIdx);
+    }
+    if (it != m_BibleFilteredBookIndices.end()) {
+        m_Main->set_selected_bible_book_idx(static_cast<int>(it - m_BibleFilteredBookIndices.begin()));
     }
 
-    LoadBibleChapter(realBookIdx, 1);
+    const int chapCount = static_cast<int>(m_Bible.books[bookIdx].chapters.size());
+    const int ch = std::clamp(chapter, 1, std::max(1, chapCount));
+    const bool sameBook = (m_CurrentBibleBookIdx == bookIdx);
+    if (!sameBook) {
+        m_CurrentBibleBookIdx = bookIdx;
+        m_Main->set_chapter_count(std::max(1, chapCount));
+        m_BibleChaptersModel->clear();
+        for (int c = 1; c <= chapCount; ++c) m_BibleChaptersModel->push_back(c);
+    }
+    m_Main->set_selected_chapter(ch);
+    // Evita recargar (y parpadear) si ya está en ese capítulo.
+    if (!sameBook || ch != m_CurrentBibleChapter || m_SlidesModel->row_count() == 0) {
+        LoadBibleChapter(bookIdx, ch);
+    }
+
+    if (verse >= 1) {
+        const int rows = static_cast<int>(m_SlidesModel->row_count());
+        int first = -1, count = 0;
+        for (int k = 0; k < rows; ++k) {
+            auto s = m_SlidesModel->row_data(k);
+            if (!s) continue;
+            if (s->verse_num == verse) { if (first < 0) first = k; ++count; }
+            else if (first < 0 && s->verse_num > verse) { first = k; count = 1; break; } // número inexistente: el siguiente
+        }
+        if (first < 0 && rows > 0) { first = rows - 1; count = 1; }
+        if (first >= 0) m_Main->set_active_slide_index(first + std::clamp(part, 0, std::max(0, count - 1)));
+    }
+}
+
+void SlintApp::UpdateBibleSuggestions(const ProyecThor::Bible::ReferenceQuery& rq) {
+    std::vector<BibleSuggestion> items;
+    m_BibleSuggestionFills.clear();
+
+    if (rq.looksLikeReference) {
+        const size_t maxItems = rq.chapter >= 1 ? 4 : 6;
+        for (int bi : rq.bookCandidates) {
+            if (items.size() >= maxItems) break;
+            const auto& book = m_Bible.books[bi];
+            const int chapCount = static_cast<int>(book.chapters.size());
+            BibleSuggestion s;
+            std::string fill;
+            if (rq.chapter < 1) {
+                s.label  = slint::SharedString(book.name);
+                s.detail = slint::SharedString(std::to_string(chapCount) + (chapCount == 1 ? " capítulo" : " capítulos"));
+                s.kind   = 0;
+                fill     = book.name + " ";
+            } else {
+                if (rq.chapter > chapCount) continue; // ese libro no tiene tantos capítulos
+                const auto& chap = book.chapters[rq.chapter - 1];
+                if (rq.verse < 1) {
+                    s.label  = slint::SharedString(BibleRefLabel(book, chap.number));
+                    s.detail = slint::SharedString(chap.verses.empty() ? "" :
+                               ShortenUtf8(chap.verses.front().text, 110));
+                    s.kind   = 1;
+                    fill     = BibleRefLabel(book, chap.number) + ":";
+                } else {
+                    const int vi = FindVerseIdx(chap, rq.verse);
+                    if (vi < 0) continue;
+                    const std::string label = BibleRefLabel(book, chap.number, rq.verse, rq.verseEnd);
+                    s.label  = slint::SharedString(label);
+                    s.detail = slint::SharedString(ShortenUtf8(chap.verses[vi].text, 140));
+                    s.kind   = 2;
+                    fill     = label;
+                }
+            }
+            items.push_back(std::move(s));
+            m_BibleSuggestionFills.push_back(std::move(fill));
+        }
+    }
+    m_Main->set_bible_suggestions(std::make_shared<slint::VectorModel<BibleSuggestion>>(std::move(items)));
+    m_Main->set_bible_suggestion_idx(0);
+}
+
+void SlintApp::AcceptBibleSuggestion(int idx) {
+    if (idx < 0 || idx >= static_cast<int>(m_BibleSuggestionFills.size())) return;
+    const std::string fill = m_BibleSuggestionFills[idx];
+    auto sugg = m_Main->get_bible_suggestions();
+    const bool isVerse = sugg && idx < static_cast<int>(sugg->row_count()) && sugg->row_data(idx)->kind == 2;
+    m_Main->set_bible_search_query(slint::SharedString(fill));
+    m_Main->set_bible_suggestion_idx(0);
+    if (isVerse) SearchBible(fill);          // versículo completo: proyecta
+    else         OnBibleSearchEdited(fill);  // libro o capítulo: completa y sigue escribiendo
 }
 
 void SlintApp::OnBibleSearchEdited(const std::string& rawQuery) {
     if (m_Bible.books.empty()) return;
-    std::string q = ToLowerUtf8(rawQuery);
-    while (!q.empty() && q.front() == ' ') q.erase(q.begin());
-    while (!q.empty() && q.back() == ' ')  q.pop_back();
-
     m_Main->set_bible_submode(0);
-    if (q.empty()) {
-        RefreshBibleBooks();
-        if (!m_BibleFilteredBookIndices.empty()) {
-            m_Main->set_selected_bible_book_idx(0);
-            SelectBibleBook(0);
-        }
-        return;
-    }
+    m_Main->set_bible_word_mode(false);
 
-    std::string bookPart;
-    int chapNum = -1, verseNum = -1;
-    ParseBibleCitation(q, bookPart, chapNum, verseNum);
+    const auto rq = ProyecThor::Bible::ParseReference(m_Bible, rawQuery);
+    UpdateBibleSuggestions(rq);
+    if (!rq.looksLikeReference) return;
 
-    if (!bookPart.empty() && chapNum >= 1) {
-        m_Main->set_bible_testament_filter(0);
-        RefreshBibleBooks(bookPart);
-        if (!m_BibleFilteredBookIndices.empty()) {
-            m_Main->set_selected_bible_book_idx(0);
-            SelectBibleBook(0);
-            int realBookIdx = m_BibleFilteredBookIndices[0];
-            int clampedChap = std::clamp(chapNum, 1, static_cast<int>(m_Bible.books[realBookIdx].chapters.size()));
-            m_Main->set_selected_chapter(clampedChap);
-            LoadBibleChapter(realBookIdx, clampedChap);
-            if (verseNum >= 1) {
-                int vIdx = std::clamp(verseNum - 1, 0, std::max(0, static_cast<int>(m_SlidesModel->row_count()) - 1));
-                m_Main->set_active_slide_index(vIdx);
-            }
-        }
-        return;
-    }
-
-    RefreshBibleBooks(q);
-    if (!m_BibleFilteredBookIndices.empty()) {
-        m_Main->set_selected_bible_book_idx(0);
-        SelectBibleBook(0);
-    }
+    // Navegación en vivo mientras se escribe (sin proyectar). Con una sola letra
+    // hay demasiados candidatos: espera a tener algo más concreto.
+    if (rq.chapter < 1 && rq.bookText.size() < 2) return;
+    NavigateBibleTo(rq.bookCandidates.front(), rq.chapter >= 1 ? rq.chapter : 1, rq.verse);
 }
 
 void SlintApp::SearchBible(const std::string& rawQuery) {
-    std::string q = ToLowerUtf8(rawQuery);
+    if (m_Bible.books.empty()) return;
+    std::string q = rawQuery;
     while (!q.empty() && q.front() == ' ') q.erase(q.begin());
     while (!q.empty() && q.back() == ' ')  q.pop_back();
-    if (q.empty() || m_Bible.books.empty()) return;
+    if (q.empty()) return;
 
-    // 1. Try citation parse: e.g. "juan 3:16", "gn 1 1", "sal 23", "1 cor 13:4"
-    std::string bookPart;
-    int chapNum = -1, verseNum = -1;
-    ParseBibleCitation(q, bookPart, chapNum, verseNum);
+    // Si el usuario eligió otra sugerencia con las flechas, Enter la acepta.
+    const int sel = m_Main->get_bible_suggestion_idx();
+    if (sel > 0 && sel < static_cast<int>(m_BibleSuggestionFills.size())) {
+        AcceptBibleSuggestion(sel);
+        return;
+    }
 
-    if (!bookPart.empty() && chapNum >= 1) {
-        m_Main->set_bible_testament_filter(0);
-        RefreshBibleBooks(bookPart);
-        if (!m_BibleFilteredBookIndices.empty()) {
-            m_Main->set_bible_submode(0);
-            m_Main->set_selected_bible_book_idx(0);
-            SelectBibleBook(0);
-            int realBookIdx = m_BibleFilteredBookIndices[0];
-            int clampedChap = std::clamp(chapNum, 1, static_cast<int>(m_Bible.books[realBookIdx].chapters.size()));
-            m_Main->set_selected_chapter(clampedChap);
-            LoadBibleChapter(realBookIdx, clampedChap);
-            if (verseNum >= 1) {
-                int vIdx = std::clamp(verseNum - 1, 0, std::max(0, static_cast<int>(m_SlidesModel->row_count()) - 1));
-                m_Main->set_active_slide_index(vIdx);
-                ProjectSlide(vIdx);
-            }
+    const auto rq = ProyecThor::Bible::ParseReference(m_Bible, q);
+    if (rq.looksLikeReference) {
+        const int bookIdx = rq.bookCandidates.front();
+        const auto& book  = m_Bible.books[bookIdx];
+        m_Main->set_bible_word_mode(false);
+        m_Main->set_bible_submode(0);
+        if (rq.chapter < 1) {
+            NavigateBibleTo(bookIdx, 1, -1);
+            m_Main->set_bible_search_query(slint::SharedString(book.name + " "));
+            UpdateBibleSuggestions(ProyecThor::Bible::ParseReference(m_Bible, book.name));
             return;
         }
+        const int chap = std::clamp(rq.chapter, 1, static_cast<int>(book.chapters.size()));
+        if (rq.verse >= 1 && rq.verseEnd > rq.verse) {
+            ProjectBibleRange(bookIdx, chap, rq.verse, rq.verseEnd);
+        } else {
+            NavigateBibleTo(bookIdx, chap, rq.verse >= 1 ? rq.verse : 1);
+            if (rq.verse >= 1) ProjectSlide(m_Main->get_active_slide_index());
+        }
+        // Muestra cómo se interpretó la cita ("je 1 4" -> "Jeremías 1:4").
+        m_Main->set_bible_search_query(slint::SharedString(
+            BibleRefLabel(book, chap, rq.verse, rq.verseEnd)));
+        UpdateBibleSuggestions(ProyecThor::Bible::ReferenceQuery{});
+        return;
     }
 
-    // 2. Full-text word search across the entire loaded Bible (up to 80 matches)
-    m_Main->set_bible_submode(0);
-    m_SlidesModel->clear();
-    m_Main->set_active_slide_index(-1);
-    int found = 0;
-    for (const auto& b : m_Bible.books) {
-        for (const auto& ch : b.chapters) {
-            for (const auto& v : ch.verses) {
-                if (ToLowerUtf8(v.text).find(q) != std::string::npos) {
-                    SlideItem s;
-                    s.badge    = slint::SharedString(b.name + " " + std::to_string(ch.number) + ":" + std::to_string(v.number));
-                    s.body     = slint::SharedString(v.text);
-                    s.ref_text = s.badge;
-                    m_SlidesModel->push_back(s);
-                    if (++found >= 80) break;
+    // No es una cita: se busca como palabra en toda la Biblia.
+    m_Main->set_bible_word_query(slint::SharedString(q));
+    RunBibleWordSearch(q);
+}
+
+void SlintApp::RunBibleWordSearch(const std::string& query) {
+    std::string q = query;
+    while (!q.empty() && q.front() == ' ') q.erase(q.begin());
+    while (!q.empty() && q.back() == ' ')  q.pop_back();
+
+    std::vector<BibleWordHitItem> items;
+    int total = 0;
+    m_BibleWordHits.clear();
+    if (q.size() >= 2 && !m_Bible.books.empty()) {
+        m_BibleWordHits = m_BibleWordIndex.Search(m_Bible, q, 300, total);
+        items.reserve(m_BibleWordHits.size());
+        for (const auto& h : m_BibleWordHits) {
+            const auto& book = m_Bible.books[h.book];
+            const auto& chap = book.chapters[h.chapter];
+            BibleWordHitItem it;
+            it.ref    = slint::SharedString(BibleRefLabel(book, chap.number, chap.verses[h.verse].number));
+            it.before = slint::SharedString(h.before);
+            it.match  = slint::SharedString(h.match);
+            it.after  = slint::SharedString(h.after);
+            items.push_back(std::move(it));
+        }
+    }
+    m_Main->set_bible_word_hits(std::make_shared<slint::VectorModel<BibleWordHitItem>>(std::move(items)));
+    m_Main->set_bible_word_total(total);
+    m_Main->set_bible_word_mode(q.size() >= 2);
+    if (q.size() >= 2) m_Main->set_bible_submode(0);
+}
+
+void SlintApp::OpenBibleWordHit(int idx, bool project) {
+    if (idx < 0 || idx >= static_cast<int>(m_BibleWordHits.size())) return;
+    const auto h = m_BibleWordHits[idx];
+    const int verseNum = m_Bible.books[h.book].chapters[h.chapter].verses[h.verse].number;
+    m_Main->set_bible_word_mode(false);
+    NavigateBibleTo(h.book, h.chapter + 1, verseNum);
+    if (project) ProjectSlide(m_Main->get_active_slide_index());
+}
+
+void SlintApp::ProjectBibleRange(int bookIdx, int chapter, int verseStart, int verseEnd) {
+    NavigateBibleTo(bookIdx, chapter, verseStart);
+    const auto& book = m_Bible.books[bookIdx];
+    const auto& chap = book.chapters[std::clamp(chapter, 1, static_cast<int>(book.chapters.size())) - 1];
+    std::string text;
+    int lastNum = verseStart;
+    for (const auto& v : chap.verses) {
+        if (v.number < verseStart || v.number > verseEnd) continue;
+        if (!text.empty()) text += " ";
+        text += v.text;
+        lastNum = v.number;
+    }
+    if (text.empty()) return;
+    m_LiveIsBible   = true;
+    m_LiveBiblePart = 0;
+    m_RawLiveText   = text;
+    m_RawLiveRef    = BibleRefLabel(book, chap.number, verseStart, lastNum);
+    for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
+        if (!IsScreenTargeted(i)) continue;
+        SetScreenLiveText(m_Screens[i], m_RawLiveText, m_RawLiveRef, true);
+    }
+    PushBibleHistory(m_RawLiveRef, m_RawLiveText, m_RawLiveRef);
+    UpdateBibleLiveIndex();
+    SyncScreenOutputs();
+    if (IsScreenTargeted(0)) TriggerSlideTransition();
+}
+
+void SlintApp::UpdateBibleLiveIndex() {
+    int live = -1;
+    if (m_LiveIsBible && !m_RawLiveRef.empty()) {
+        const int rows = static_cast<int>(m_SlidesModel->row_count());
+        int part = 0;
+        for (int k = 0; k < rows; ++k) {
+            auto s = m_SlidesModel->row_data(k);
+            if (!s || std::string(s->ref_text) != m_RawLiveRef) continue;
+            live = k;                       // último trozo encontrado (por si hay menos)
+            if (part++ == m_LiveBiblePart) break;
+        }
+    }
+    m_Main->set_bible_live_slide_idx(live);
+}
+
+void SlintApp::RefreshLiveBibleText() {
+    if (!m_LiveIsBible || m_RawLiveRef.empty() || m_Bible.books.empty()) return;
+
+    std::string newText;
+    // 1) El versículo en vivo está en el capítulo cargado: usa su diapositiva (respeta los trozos).
+    UpdateBibleLiveIndex();
+    const int liveIdx = m_Main->get_bible_live_slide_idx();
+    if (liveIdx >= 0) {
+        if (auto s = m_SlidesModel->row_data(liveIdx)) newText = std::string(s->body);
+    }
+    // 2) Si no, resuelve la cita ("Juan 3:16" o "Juan 3:16-18") en la Biblia actual.
+    if (newText.empty()) {
+        const auto rq = ProyecThor::Bible::ParseReference(m_Bible, m_RawLiveRef);
+        if (rq.looksLikeReference && rq.chapter >= 1 && rq.verse >= 1) {
+            const auto& book = m_Bible.books[rq.bookCandidates.front()];
+            if (rq.chapter <= static_cast<int>(book.chapters.size())) {
+                const int vEnd = rq.verseEnd > rq.verse ? rq.verseEnd : rq.verse;
+                for (const auto& v : book.chapters[rq.chapter - 1].verses) {
+                    if (v.number < rq.verse || v.number > vEnd) continue;
+                    if (!newText.empty()) newText += " ";
+                    newText += v.text;
                 }
             }
-            if (found >= 80) break;
         }
-        if (found >= 80) break;
     }
-    m_Main->set_selected_item_title(slint::SharedString(
-        "Resultados para \"" + rawQuery + "\" (" + std::to_string(found) + ")"));
+    if (newText.empty() || newText == m_RawLiveText) return;
+
+    m_RawLiveText = newText;
+    for (int i = 0; i < static_cast<int>(m_Screens.size()); ++i) {
+        if (!IsScreenTargeted(i)) continue;
+        SetScreenLiveText(m_Screens[i], m_RawLiveText, m_RawLiveRef, true);
+    }
+    SyncStageNextSlide();
+    SyncScreenOutputs();
+}
+
+// ── Control remoto web de la Biblia (celular, puerto 8091) ──────────────────
+// Todo esto corre en el hilo de UI (SlintBibleRemote usa invoke_from_event_loop).
+namespace {
+int RemoteArgInt(const nlohmann::json& j, const char* key, int def) {
+    if (!j.is_object()) return def;
+    auto it = j.find(key);
+    if (it == j.end()) return def;
+    if (it->is_number_integer()) return it->get<int>();
+    if (it->is_number())         return static_cast<int>(it->get<double>());
+    if (it->is_boolean())        return it->get<bool>() ? 1 : 0;
+    if (it->is_string()) { try { return std::stoi(it->get<std::string>()); } catch (...) {} }
+    return def;
+}
+std::string RemoteArgStr(const nlohmann::json& j, const char* key) {
+    if (!j.is_object()) return {};
+    auto it = j.find(key);
+    return (it != j.end() && it->is_string()) ? it->get<std::string>() : std::string();
+}
+std::string RemoteDump(const nlohmann::json& j) {
+    // replace: un texto con UTF-8 inválido nunca debe tumbar la respuesta
+    return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+} // namespace
+
+bool SlintApp::EnsureBibleTabForRemote() {
+    if (m_ActiveTab != 1) {
+        StopHoverVideoPreview();
+        m_ActiveTab = 1;
+        m_Main->set_active_tab(1);
+        LoadTabData(1); // limpia diapositivas; si no hay Biblias escaneadas, las carga
+    }
+    if (m_Bible.books.empty()) return false;
+    if (m_SlidesModel->row_count() == 0) {
+        NavigateBibleTo(std::max(0, m_CurrentBibleBookIdx), std::max(1, m_CurrentBibleChapter), -1);
+        UpdateBibleLiveIndex();
+    }
+    return m_SlidesModel->row_count() > 0;
+}
+
+std::string SlintApp::BibleRemoteStateJson() {
+    nlohmann::json j;
+    nlohmann::json vers = nlohmann::json::array();
+    for (size_t i = 0; i < m_BibleVersionNamesModel->row_count(); ++i) {
+        auto n = m_BibleVersionNamesModel->row_data(i);
+        vers.push_back(n ? std::string(*n) : std::string());
+    }
+    j["versions"] = vers;
+    j["version"]  = m_CurrentBibleVersionIdx;
+    j["ready"]    = !m_Bible.books.empty();
+    j["onBible"]  = (m_ActiveTab == 1);
+
+    int book = -1, chapter = -1, chapters = 0, verse = -1;
+    std::string bookName;
+    if (m_CurrentBibleBookIdx >= 0 && m_CurrentBibleBookIdx < static_cast<int>(m_Bible.books.size())) {
+        const auto& b = m_Bible.books[m_CurrentBibleBookIdx];
+        book     = m_CurrentBibleBookIdx;
+        chapter  = m_CurrentBibleChapter;
+        chapters = static_cast<int>(b.chapters.size());
+        bookName = b.name;
+    }
+    if (m_ActiveTab == 1) {
+        const int act = m_Main->get_active_slide_index();
+        if (act >= 0 && act < static_cast<int>(m_SlidesModel->row_count())) {
+            if (auto s = m_SlidesModel->row_data(act)) verse = s->verse_num;
+        }
+    }
+    j["book"]     = book;
+    j["bookName"] = bookName;
+    j["chapter"]  = chapter;
+    j["chapters"] = chapters;
+    j["verse"]    = verse;
+
+    j["liveText"]    = m_RawLiveText;
+    j["liveRef"]     = m_RawLiveRef;
+    j["liveIsBible"] = m_LiveIsBible;
+    nlohmann::json live = nullptr;
+    if (m_LiveIsBible && !m_RawLiveRef.empty() && !m_Bible.books.empty()) {
+        const auto rq = ProyecThor::Bible::ParseReference(m_Bible, m_RawLiveRef);
+        if (rq.looksLikeReference && rq.chapter >= 1 && rq.verse >= 1) {
+            live = { {"book", rq.bookCandidates.front()}, {"ch", rq.chapter},
+                     {"v", rq.verse}, {"ve", rq.verseEnd} };
+        }
+    }
+    j["live"] = live;
+    return RemoteDump(j);
+}
+
+std::string SlintApp::HandleBibleRemote(const std::string& action, const std::string& argsJson) {
+    const auto args = nlohmann::json::parse(argsJson, nullptr, false);
+    auto err = [](const std::string& m) { return RemoteDump({ {"error", m} }); };
+    const int nBooks = static_cast<int>(m_Bible.books.size());
+
+    // ── Lecturas: no cambian nada en la app ──
+    if (action == "state") return BibleRemoteStateJson();
+
+    if (action == "books") {
+        nlohmann::json arr = nlohmann::json::array();
+        for (int i = 0; i < nBooks; ++i) {
+            arr.push_back({ {"n", m_Bible.books[i].name},
+                            {"c", static_cast<int>(m_Bible.books[i].chapters.size())},
+                            {"nt", BibleCanonOf(m_Bible, i) >= 40} });
+        }
+        return RemoteDump({ {"version", m_CurrentBibleVersionIdx}, {"books", arr} });
+    }
+
+    if (action == "chapter") {
+        const int b = RemoteArgInt(args, "book", -1);
+        if (b < 0 || b >= nBooks) return err("Libro no válido");
+        const auto& book = m_Bible.books[b];
+        if (book.chapters.empty()) return err("Libro vacío");
+        const int ch = std::clamp(RemoteArgInt(args, "ch", 1), 1, static_cast<int>(book.chapters.size()));
+        nlohmann::json vs = nlohmann::json::array();
+        for (const auto& v : book.chapters[ch - 1].verses) vs.push_back({ {"n", v.number}, {"t", v.text} });
+        return RemoteDump({ {"book", b}, {"ch", ch}, {"name", book.name}, {"verses", vs} });
+    }
+
+    if (action == "search") {
+        if (m_Bible.books.empty()) return err("Biblia no cargada");
+        std::string q = RemoteArgStr(args, "q");
+        while (!q.empty() && q.front() == ' ') q.erase(q.begin());
+        while (!q.empty() && q.back() == ' ')  q.pop_back();
+        nlohmann::json items = nlohmann::json::array();
+        if (q.size() < 2) return RemoteDump({ {"kind", "ref"}, {"items", items} });
+
+        const auto rq = ProyecThor::Bible::ParseReference(m_Bible, q);
+        if (rq.looksLikeReference) {
+            for (int bi : rq.bookCandidates) {
+                if (items.size() >= 6) break;
+                const auto& book = m_Bible.books[bi];
+                const int chapCount = static_cast<int>(book.chapters.size());
+                if (rq.chapter < 1) {
+                    items.push_back({ {"type", 0}, {"book", bi}, {"label", book.name},
+                                      {"detail", std::to_string(chapCount) + (chapCount == 1 ? " capítulo" : " capítulos")} });
+                    continue;
+                }
+                if (rq.chapter > chapCount) continue;
+                const auto& chap = book.chapters[rq.chapter - 1];
+                if (rq.verse < 1) {
+                    items.push_back({ {"type", 1}, {"book", bi}, {"ch", rq.chapter},
+                                      {"label", BibleRefLabel(book, chap.number)},
+                                      {"detail", chap.verses.empty() ? std::string() : ShortenUtf8(chap.verses.front().text, 110)} });
+                    continue;
+                }
+                const int vi = FindVerseIdx(chap, rq.verse);
+                if (vi < 0) continue;
+                items.push_back({ {"type", 2}, {"book", bi}, {"ch", rq.chapter}, {"verse", rq.verse},
+                                  {"label", BibleRefLabel(book, chap.number, rq.verse, rq.verseEnd)},
+                                  {"detail", ShortenUtf8(chap.verses[vi].text, 160)} });
+            }
+            if (!items.empty()) return RemoteDump({ {"kind", "ref"}, {"items", items} });
+        }
+
+        int total = 0;
+        const auto hits = m_BibleWordIndex.Search(m_Bible, q, 60, total);
+        for (const auto& h : hits) {
+            const auto& book = m_Bible.books[h.book];
+            const auto& chap = book.chapters[h.chapter];
+            const int vnum = chap.verses[h.verse].number;
+            items.push_back({ {"book", h.book}, {"ch", h.chapter + 1}, {"verse", vnum},
+                              {"label", BibleRefLabel(book, chap.number, vnum)},
+                              {"before", h.before}, {"match", h.match}, {"after", h.after} });
+        }
+        return RemoteDump({ {"kind", "words"}, {"total", total}, {"items", items} });
+    }
+
+    // ── Acciones: llevan la app a la pestaña Biblia ──
+    if (action == "clear") {
+        ClearText();
+        return BibleRemoteStateJson();
+    }
+
+    if (action == "version") {
+        const int idx = RemoteArgInt(args, "idx", -1);
+        if (idx < 0 || idx >= static_cast<int>(m_BiblePaths.size())) return err("Versión no válida");
+        EnsureBibleTabForRemote();
+        if (idx != m_CurrentBibleVersionIdx || m_Bible.books.empty()) LoadSelectedBible(idx);
+        return BibleRemoteStateJson();
+    }
+
+    if (!EnsureBibleTabForRemote()) return err("No hay Biblias instaladas");
+
+    if (action == "open") return BibleRemoteStateJson();
+
+    if (action == "goto") {
+        const int b = RemoteArgInt(args, "book", m_CurrentBibleBookIdx);
+        if (b < 0 || b >= static_cast<int>(m_Bible.books.size())) return err("Libro no válido");
+        const int verse = RemoteArgInt(args, "verse", -1);
+        NavigateBibleTo(b, RemoteArgInt(args, "ch", 1), verse);
+        if (verse >= 1 && RemoteArgInt(args, "project", 0) != 0) {
+            ProjectSlide(m_Main->get_active_slide_index());
+        }
+        return BibleRemoteStateJson();
+    }
+
+    if (action == "chapter_step") {
+        const int dir = RemoteArgInt(args, "dir", 1) < 0 ? -1 : 1;
+        int b  = std::max(0, m_CurrentBibleBookIdx);
+        int ch = m_CurrentBibleChapter + dir;
+        if (ch < 1) {
+            if (b == 0) return BibleRemoteStateJson();
+            --b;
+            ch = static_cast<int>(m_Bible.books[b].chapters.size());
+        } else if (ch > static_cast<int>(m_Bible.books[b].chapters.size())) {
+            if (b + 1 >= static_cast<int>(m_Bible.books.size())) return BibleRemoteStateJson();
+            ++b;
+            ch = 1;
+        }
+        NavigateBibleTo(b, ch, -1);
+        return BibleRemoteStateJson();
+    }
+
+    if (action == "next" || action == "prev") {
+        const bool fwd = (action == "next");
+        int cur = m_Main->get_active_slide_index();
+        if (cur < 0) { UpdateBibleLiveIndex(); cur = m_Main->get_bible_live_slide_idx(); } // sigue desde lo que está en vivo
+        int rows = static_cast<int>(m_SlidesModel->row_count());
+        int target;
+        if (fwd) {
+            if (cur < 0) target = 0;
+            else if (cur + 1 < rows) target = cur + 1;
+            else {
+                // Fin del capítulo: pasa al siguiente (o al siguiente libro).
+                int b = m_CurrentBibleBookIdx, ch = m_CurrentBibleChapter + 1;
+                if (ch > static_cast<int>(m_Bible.books[b].chapters.size())) {
+                    if (b + 1 >= static_cast<int>(m_Bible.books.size())) return BibleRemoteStateJson();
+                    ++b; ch = 1;
+                }
+                NavigateBibleTo(b, ch, -1);
+                target = 0;
+            }
+        } else {
+            if (cur > 0) target = cur - 1;
+            else if (cur < 0) target = 0;
+            else {
+                // Inicio del capítulo: último versículo del anterior.
+                int b = m_CurrentBibleBookIdx, ch = m_CurrentBibleChapter - 1;
+                if (ch < 1) {
+                    if (b == 0) return BibleRemoteStateJson();
+                    --b; ch = static_cast<int>(m_Bible.books[b].chapters.size());
+                }
+                NavigateBibleTo(b, ch, -1);
+                target = static_cast<int>(m_SlidesModel->row_count()) - 1;
+            }
+        }
+        rows = static_cast<int>(m_SlidesModel->row_count());
+        if (target < 0 || target >= rows) return BibleRemoteStateJson();
+        m_Main->set_active_slide_index(target);
+        ProjectSlide(target);
+        return BibleRemoteStateJson();
+    }
+
+    if (action == "project") {
+        const int act = m_Main->get_active_slide_index();
+        if (act < 0) return err("Selecciona un versículo");
+        ProjectSlide(act);
+        return BibleRemoteStateJson();
+    }
+
+    if (action == "project_ref") {
+        const std::string q = RemoteArgStr(args, "q");
+        const auto rq = ProyecThor::Bible::ParseReference(m_Bible, q);
+        if (!rq.looksLikeReference) return err("No es una cita");
+        const int bookIdx = rq.bookCandidates.front();
+        const auto& book  = m_Bible.books[bookIdx];
+        if (rq.chapter < 1) { NavigateBibleTo(bookIdx, 1, -1); return BibleRemoteStateJson(); }
+        const int chap = std::clamp(rq.chapter, 1, static_cast<int>(book.chapters.size()));
+        if (rq.verse >= 1 && rq.verseEnd > rq.verse) {
+            ProjectBibleRange(bookIdx, chap, rq.verse, rq.verseEnd);
+        } else {
+            NavigateBibleTo(bookIdx, chap, rq.verse >= 1 ? rq.verse : 1);
+            if (rq.verse >= 1) ProjectSlide(m_Main->get_active_slide_index());
+        }
+        return BibleRemoteStateJson();
+    }
+
+    return err("Acción desconocida");
+}
+
+// ── Pósit de citas del sermón → cola de servicio ───────────────────────────
+void SlintApp::SyncBibleNoteToQueue() {
+    if (m_Bible.books.empty()) return; // sin Biblia cargada no se toca la cola
+
+    std::vector<ServiceQueueEntry> fresh;
+    std::string labels;
+    for (const auto& fr : ProyecThor::Bible::ExtractReferences(m_Bible, m_BibleNoteText)) {
+        const auto& rq   = fr.query;
+        const int   bi   = rq.bookCandidates.front();
+        const auto& book = m_Bible.books[bi];
+        const auto& chap = book.chapters[rq.chapter - 1];
+        ServiceQueueEntry q;
+        q.tab          = 1;
+        q.kind         = "CITA";
+        q.fromNote     = true;
+        q.bibleBookIdx = bi;
+        q.bibleChapter = rq.chapter;
+        q.bibleRef     = BibleRefLabel(book, chap.number, rq.verse, rq.verseEnd > rq.verse ? rq.verseEnd : -1);
+        q.title        = q.bibleRef;
+        q.path         = "bible-note:" + q.bibleRef;
+        if (!labels.empty()) labels += " · ";
+        labels += q.bibleRef;
+        fresh.push_back(std::move(q));
+    }
+
+    // Sustituye las entradas del pósit en el mismo sitio de la cola; lo añadido a mano no se toca.
+    size_t insertAt = m_Queue.size();
+    for (size_t i = 0; i < m_Queue.size(); ++i) {
+        if (m_Queue[i].fromNote) { insertAt = i; break; }
+    }
+    m_Queue.erase(std::remove_if(m_Queue.begin(), m_Queue.end(),
+        [](const ServiceQueueEntry& e) { return e.fromNote; }), m_Queue.end());
+    insertAt = std::min(insertAt, m_Queue.size());
+    const size_t added = fresh.size();
+    m_Queue.insert(m_Queue.begin() + static_cast<std::ptrdiff_t>(insertAt),
+                   std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+
+    std::string summary;
+    if (added == 0) {
+        summary = m_BibleNoteText.empty() ? "" : "Ninguna cita reconocida todavía";
+    } else {
+        summary = std::to_string(added) + (added == 1 ? " cita en la cola: " : " citas en la cola: ") + labels;
+        m_Main->set_queue_category(0);
+    }
+    m_Main->set_bible_note_summary(slint::SharedString(summary));
+    RefreshQueueModel();
+}
+
+void SlintApp::ActivateBibleRefQueueItem(const ServiceQueueEntry& q) {
+    if (m_ActiveTab != 1) {
+        m_ActiveTab = 1;
+        m_Main->set_active_tab(1);
+        LoadTabData(1);
+    }
+    if (m_Bible.books.empty()) return;
+
+    // Se vuelve a interpretar la cita: así funciona aunque se haya cambiado de versión.
+    const auto rq = ProyecThor::Bible::ParseReference(m_Bible, q.bibleRef);
+    if (!rq.looksLikeReference || rq.chapter < 1) return;
+    const int bookIdx = rq.bookCandidates.front();
+    const int chap    = std::clamp(rq.chapter, 1, static_cast<int>(m_Bible.books[bookIdx].chapters.size()));
+
+    if (rq.verse >= 1 && rq.verseEnd > rq.verse) {
+        ProjectBibleRange(bookIdx, chap, rq.verse, rq.verseEnd);
+    } else if (rq.verse >= 1) {
+        NavigateBibleTo(bookIdx, chap, rq.verse);
+        ProjectSlide(m_Main->get_active_slide_index());
+    } else {
+        NavigateBibleTo(bookIdx, chap, -1); // capítulo entero: se abre sin proyectar
+    }
+    m_BibleNoteShown.insert(q.bibleRef);
+    RefreshQueueModel();
+}
+
+void SlintApp::ToggleBibleRemote() {
+    if (m_BibleRemote.IsRunning()) {
+        m_BibleRemote.Stop();
+        m_Main->set_bible_remote_running(false);
+        m_Main->set_bible_remote_url("Inactivo");
+        m_Main->set_has_bible_remote_qr(false);
+        return;
+    }
+    if (!m_BibleRemote.Start(8091)) {
+        m_Main->set_bible_remote_url("Error: no se pudo abrir el puerto 8091 (¿ocupado?)");
+        return;
+    }
+    const std::string url = m_BibleRemote.GetBaseURL() + "/?pin=" + m_MobileServer.GetPairingPin();
+    m_Main->set_bible_remote_running(true);
+    m_Main->set_bible_remote_url(slint::SharedString(url));
+    m_Main->set_bible_remote_qr_image(GenerateQrImage(url));
+    m_Main->set_has_bible_remote_qr(true);
+}
+
+void SlintApp::OpenBibleVerseEditor(int slideIdx) {
+    if (slideIdx < 0 || slideIdx >= static_cast<int>(m_SlidesModel->row_count())) return;
+    if (m_CurrentBibleBookIdx < 0 || m_CurrentBibleBookIdx >= static_cast<int>(m_Bible.books.size())) return;
+    auto slide = m_SlidesModel->row_data(slideIdx);
+    if (!slide || slide->verse_num <= 0) return;
+
+    const auto& book = m_Bible.books[m_CurrentBibleBookIdx];
+    const int chIdx  = m_CurrentBibleChapter - 1;
+    if (chIdx < 0 || chIdx >= static_cast<int>(book.chapters.size())) return;
+    const auto& chap = book.chapters[chIdx];
+    const int vIdx   = FindVerseIdx(chap, slide->verse_num);
+    if (vIdx < 0) return;
+
+    m_BibleEditBook = m_CurrentBibleBookIdx;
+    m_BibleEditChapter = chIdx;
+    m_BibleEditVerse = vIdx;
+    const auto key = ProyecThor::UI::BibleEdits::Key(BibleCanonOf(m_Bible, m_BibleEditBook), chap.number, chap.verses[vIdx].number);
+    auto orig = m_BibleOriginals.find(key);
+    m_Main->set_bible_edit_ref(slint::SharedString(BibleRefLabel(book, chap.number, chap.verses[vIdx].number)
+                                                   + " · " + std::string(m_Main->get_current_bible_name())));
+    m_Main->set_bible_edit_text(slint::SharedString(chap.verses[vIdx].text));
+    m_Main->set_bible_edit_original(slint::SharedString(orig != m_BibleOriginals.end() ? orig->second : ""));
+    m_Main->set_bible_edit_status("");
+    m_Main->set_bible_edit_open(true);
+}
+
+void SlintApp::SaveBibleVerseEdit(const std::string& rawText, bool restoreOriginal) {
+    if (m_BibleEditBook < 0 || m_BibleEditBook >= static_cast<int>(m_Bible.books.size())) return;
+    auto& book = m_Bible.books[m_BibleEditBook];
+    if (m_BibleEditChapter < 0 || m_BibleEditChapter >= static_cast<int>(book.chapters.size())) return;
+    auto& chap = book.chapters[m_BibleEditChapter];
+    if (m_BibleEditVerse < 0 || m_BibleEditVerse >= static_cast<int>(chap.verses.size())) return;
+    auto& verse = chap.verses[m_BibleEditVerse];
+    const auto key = ProyecThor::UI::BibleEdits::Key(BibleCanonOf(m_Bible, m_BibleEditBook), chap.number, verse.number);
+
+    // El texto no admite saltos de línea ni espacios sobrantes.
+    std::string text;
+    for (char c : rawText) text.push_back((c == '\n' || c == '\r' || c == '\t') ? ' ' : c);
+    while (text.find("  ") != std::string::npos) text.replace(text.find("  "), 2, " ");
+    while (!text.empty() && text.front() == ' ') text.erase(text.begin());
+    while (!text.empty() && text.back() == ' ')  text.pop_back();
+
+    auto orig = m_BibleOriginals.find(key);
+    if (restoreOriginal) {
+        if (orig == m_BibleOriginals.end()) return;
+        verse.text   = orig->second;
+        verse.edited = false;
+        m_BibleOriginals.erase(orig);
+    } else {
+        if (text.empty()) {
+            m_Main->set_bible_edit_status("El versículo no puede quedar vacío.");
+            return;
+        }
+        const std::string original = (orig != m_BibleOriginals.end()) ? orig->second : verse.text;
+        if (text == original) {
+            verse.text   = original;
+            verse.edited = false;
+            if (orig != m_BibleOriginals.end()) m_BibleOriginals.erase(orig);
+        } else {
+            if (orig == m_BibleOriginals.end()) m_BibleOriginals[key] = verse.text;
+            verse.text   = text;
+            verse.edited = true;
+        }
+    }
+
+    if (!ProyecThor::UI::BibleEdits::Save(m_BiblePaths[m_CurrentBibleVersionIdx], m_Bible)) {
+        m_Main->set_bible_edit_status("No se pudo guardar la corrección en disco.");
+        return;
+    }
+    m_BibleWordIndex.UpdateVerse(m_Bible, m_BibleEditBook, m_BibleEditChapter, m_BibleEditVerse);
+
+    // Refresca el capítulo visible (manteniendo la selección) y lo que esté en vivo.
+    if (m_CurrentBibleBookIdx == m_BibleEditBook && m_CurrentBibleChapter == m_BibleEditChapter + 1) {
+        const int act = m_Main->get_active_slide_index();
+        LoadBibleChapter(m_BibleEditBook, m_CurrentBibleChapter);
+        m_Main->set_active_slide_index(act);
+    }
+    RefreshLiveBibleText();
+    const std::string wq(m_Main->get_bible_word_query());
+    if (!wq.empty() && m_Main->get_bible_word_mode()) RunBibleWordSearch(wq);
+    m_Main->set_bible_edit_open(false);
 }
 
 void SlintApp::PushBibleHistory(const std::string& badge, const std::string& body, const std::string& ref) {
@@ -5613,9 +6264,11 @@ void SlintApp::LoadBibleChapter(int bookIdx, int chapterOneBased) {
         std::string baseRef = book.name + " " + std::to_string(chap.number) + ":" + std::to_string(v.number);
         if (!autoSplit) {
             SlideItem s;
-            s.badge    = slint::SharedString(baseRef);
-            s.body     = slint::SharedString(v.text);
-            s.ref_text = s.badge;
+            s.badge     = slint::SharedString(baseRef);
+            s.body      = slint::SharedString(v.text);
+            s.ref_text  = s.badge;
+            s.verse_num = v.number;
+            s.edited    = v.edited;
             m_SlidesModel->push_back(s);
         } else {
             auto parts = splitVerseToBox(v.text);
@@ -5624,13 +6277,17 @@ void SlintApp::LoadBibleChapter(int bookIdx, int chapterOneBased) {
                 std::string badge = (parts.size() > 1)
                     ? (baseRef + " (" + std::to_string(pi + 1) + "/" + std::to_string(parts.size()) + ")")
                     : baseRef;
-                s.badge    = slint::SharedString(badge);
-                s.body     = slint::SharedString(parts[pi]);
-                s.ref_text = slint::SharedString(baseRef);
+                s.badge     = slint::SharedString(badge);
+                s.body      = slint::SharedString(parts[pi]);
+                s.ref_text  = slint::SharedString(baseRef);
+                s.verse_num = v.number;
+                s.edited    = v.edited;
                 m_SlidesModel->push_back(s);
             }
         }
     }
+    m_Main->set_bible_breadcrumb_book(slint::SharedString(book.name));
+    UpdateBibleLiveIndex();
 }
 
 void SlintApp::ScanMedia(bool backgroundsOnly) {
@@ -7675,6 +8332,11 @@ void SlintApp::RegenerateMobilePin() {
         std::string url = m_MobileServer.GetBaseURL() + "/?pin=" + pin;
         m_Main->set_mobile_url(slint::SharedString(url));
         m_Main->set_mobile_qr_image(GenerateQrImage(url));
+    }
+    if (m_BibleRemote.IsRunning()) {
+        std::string url = m_BibleRemote.GetBaseURL() + "/?pin=" + pin;
+        m_Main->set_bible_remote_url(slint::SharedString(url));
+        m_Main->set_bible_remote_qr_image(GenerateQrImage(url));
     }
     SavePersistedState();
 }
@@ -9947,9 +10609,15 @@ bool SlintApp::PositionProjectorOnSelectedMonitor(bool wantFullscreen) {
     }
     const auto& m = m_Monitors[m_ProjectionMonitorIdx];
     const int offset = wantFullscreen ? 0 : 40;
+    // Primero el movimiento nativo (Hyprland IPC / Win32). Si funcionó, NO se llama a
+    // set_position: Slint lo aplica diferido y podría devolver la ventana a unas
+    // coordenadas viejas (virtualizadas por DPI en Windows).
+    if (MoveWindowToMonitorNative(std::string(m_Projector->get_window_title()), m, offset)) {
+        return true;
+    }
     m_Projector->window().set_position(
         slint::PhysicalPosition(slint::Point<int32_t>{ m.x + offset, m.y + offset }));
-    return MoveWindowToMonitorOnCompositor(std::string(m_Projector->get_window_title()), m);
+    return false;
 }
 
 bool SlintApp::PositionStageOnSelectedMonitor(bool wantFullscreen) {
@@ -9959,49 +10627,71 @@ bool SlintApp::PositionStageOnSelectedMonitor(bool wantFullscreen) {
     }
     const auto& m = m_Monitors[m_StageMonitorIdx];
     const int offset = wantFullscreen ? 0 : 40;
+    if (MoveWindowToMonitorNative(std::string(m_Stage->get_window_title()), m, offset)) {
+        return true;
+    }
     m_Stage->window().set_position(
         slint::PhysicalPosition(slint::Point<int32_t>{ m.x + offset, m.y + offset }));
-    return MoveWindowToMonitorOnCompositor(std::string(m_Stage->get_window_title()), m);
+    return false;
 }
 
 void SlintApp::MoveProjectorToSelectedMonitorLive() {
     if (!m_ProjectorVisible) return;
-    const bool wantFs = m_Main->get_fullscreen_output();
-    if (wantFs) m_Projector->window().set_fullscreen(false);
-    PositionProjectorOnSelectedMonitor(wantFs);
-    auto aliveFlag = m_AppAliveFlag;
-    slint::ComponentWeakHandle<ProjectorWindow> weakProj(m_Projector);
-    slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakProj, wantFs]() {
-        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
-        if (!m_ProjectorVisible) return;
-        if (auto locked = weakProj.lock()) {
-            PositionProjectorOnSelectedMonitor(wantFs);
-            if (wantFs) {
-                (*locked)->window().set_fullscreen(true);
-            }
-            (*locked)->invoke_focus_window();
-        }
-    });
+    PlaceOutputWindow(false, m_Main->get_fullscreen_output());
 }
 
 void SlintApp::MoveStageToSelectedMonitorLive() {
     if (!m_StageVisible) return;
-    const bool wantFs = m_Main->get_stage_fullscreen();
-    if (wantFs) m_Stage->window().set_fullscreen(false);
-    PositionStageOnSelectedMonitor(wantFs);
+    PlaceOutputWindow(true, m_Main->get_stage_fullscreen());
+}
+
+void SlintApp::PlaceOutputWindow(bool stage, bool wantFullscreen) {
+    const uint64_t gen = stage ? ++m_StagePlaceGen : ++m_ProjectorPlaceGen;
+    // Sale de pantalla completa antes de mover: un fullscreen previo quedaría
+    // anclado al monitor anterior (normalmente el principal).
+    if (stage) m_Stage->window().set_fullscreen(false);
+    else       m_Projector->window().set_fullscreen(false);
+    PlacementStep(stage, wantFullscreen, gen, 0);
+}
+
+void SlintApp::PlacementStep(bool stage, bool wantFullscreen, uint64_t gen, int attempt) {
+    if ((stage ? m_StagePlaceGen : m_ProjectorPlaceGen) != gen) return; // reemplazado por otro
+    if (!(stage ? m_StageVisible : m_ProjectorVisible)) return;
+
+    const int  monIdx     = stage ? m_StageMonitorIdx : m_ProjectionMonitorIdx;
+    const bool hasMonitor = monIdx >= 0 && monIdx < static_cast<int>(m_Monitors.size());
+    const bool placed     = stage ? PositionStageOnSelectedMonitor(wantFullscreen)
+                                  : PositionProjectorOnSelectedMonitor(wantFullscreen);
+
+    // En Hyprland/Windows solo sabemos que la ventana está en su sitio cuando el
+    // movimiento nativo la encuentra. Mientras no esté mapeada, reintenta cada 50 ms
+    // (máx. ~2 s) sin pedir fullscreen: hacerlo antes la fija en el monitor principal.
+    constexpr int kMaxAttempts = 40;
     auto aliveFlag = m_AppAliveFlag;
-    slint::ComponentWeakHandle<StageWindow> weakStage(m_Stage);
-    slint::Timer::single_shot(std::chrono::milliseconds(60), [this, aliveFlag, weakStage, wantFs]() {
-        if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
-        if (!m_StageVisible) return;
-        if (auto locked = weakStage.lock()) {
-            PositionStageOnSelectedMonitor(wantFs);
-            if (wantFs) {
-                (*locked)->window().set_fullscreen(true);
+    if (hasMonitor && !placed && PlacementNeedsNativeMove() && attempt < kMaxAttempts) {
+        slint::Timer::single_shot(std::chrono::milliseconds(50),
+            [this, aliveFlag, stage, wantFullscreen, gen, attempt]() {
+                if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+                PlacementStep(stage, wantFullscreen, gen, attempt + 1);
+            });
+        return;
+    }
+
+    // Deja que el compositor/SO procese el movimiento antes de pedir fullscreen.
+    slint::Timer::single_shot(std::chrono::milliseconds(80),
+        [this, aliveFlag, stage, wantFullscreen, gen]() {
+            if (!aliveFlag || !aliveFlag->load(std::memory_order_acquire)) return;
+            if ((stage ? m_StagePlaceGen : m_ProjectorPlaceGen) != gen) return;
+            if (stage) {
+                if (!m_StageVisible) return;
+                if (wantFullscreen) m_Stage->window().set_fullscreen(true);
+                m_Stage->invoke_focus_window();
+            } else {
+                if (!m_ProjectorVisible) return;
+                if (wantFullscreen) m_Projector->window().set_fullscreen(true);
+                m_Projector->invoke_focus_window();
             }
-            (*locked)->invoke_focus_window();
-        }
-    });
+        });
 }
 
 bool SlintApp::IsScreenTargeted(int screenIdx) const {

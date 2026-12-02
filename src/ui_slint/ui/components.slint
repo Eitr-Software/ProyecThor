@@ -64,9 +64,9 @@ export component CircleIslandButton inherits Rectangle {
     drop-shadow-blur: root.active ? 10px : 0px;
     drop-shadow-color: root.active ? root.accent-color.transparentize(0.55) : transparent;
 
-    animate background       { duration: 160ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    animate border-color     { duration: 160ms; easing: ease-out; }
-    animate drop-shadow-blur { duration: 180ms; easing: ease-out; }
+    animate background       { duration: Theme.animations ? 160ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate border-color     { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 180ms : 0ms; easing: ease-out; }
 
     Image {
         source: root.icon;
@@ -75,9 +75,9 @@ export component CircleIslandButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: (root.active || ta.has-hover) ? root.accent-color : Theme.text-secondary;
-        animate width    { duration: 130ms; easing: ease-out; }
-        animate height   { duration: 130ms; easing: ease-out; }
-        animate colorize { duration: 150ms; easing: ease-out; }
+        animate width    { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+        animate height   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+        animate colorize { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
     }
 
     // Subtle macOS/ProPresenter active indicator dot at bottom of island icon
@@ -89,8 +89,8 @@ export component CircleIslandButton inherits Rectangle {
         border-radius: 1.25px;
         background: root.accent-color;
         opacity: root.active ? 1.0 : 0.0;
-        animate width   { duration: 170ms; easing: ease-out; }
-        animate opacity { duration: 170ms; easing: ease-out; }
+        animate width   { duration: Theme.animations ? 170ms : 0ms; easing: ease-out; }
+        animate opacity { duration: Theme.animations ? 170ms : 0ms; easing: ease-out; }
     }
 
     ta := TouchArea {
@@ -119,8 +119,8 @@ export component PillTab inherits Rectangle {
         ? Theme.border-accent
         : (ta.has-hover ? Theme.border-subtle : transparent);
 
-    animate background { duration: 120ms; easing: ease-out; }
-    animate border-color { duration: 120ms; easing: ease-out; }
+    animate background { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 11px;
@@ -170,8 +170,8 @@ export component LiveActionPill inherits Rectangle {
         ? root.accent-color
         : (ta.has-hover ? Theme.border-medium : Theme.border-subtle);
 
-    animate background { duration: 130ms; easing: ease-out; }
-    animate border-color { duration: 130ms; easing: ease-out; }
+    animate background { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 12px;
@@ -185,7 +185,7 @@ export component LiveActionPill inherits Rectangle {
             y: (parent.height - self.height) / 2;
             border-radius: 3.5px;
             background: root.active ? root.accent-color : Theme.text-muted;
-            animate background { duration: 150ms; }
+            animate background { duration: Theme.animations ? 150ms : 0ms; }
         }
 
         if root.has-icon : Image {
@@ -238,9 +238,9 @@ export component GlassButton inherits Rectangle {
     drop-shadow-offset-y: 2px;
     clip: true;
 
-    animate background       { duration: 150ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    animate border-color     { duration: 150ms; easing: ease-out; }
-    animate drop-shadow-blur { duration: 160ms; easing: ease-out; }
+    animate background       { duration: Theme.animations ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate border-color     { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
     // Apple Liquid Glass top sheen + specular rim
     Rectangle {
@@ -268,8 +268,8 @@ export component GlassButton inherits Rectangle {
             height: ta.pressed ? 12px : (root.compact ? 12.5px : 13.5px);
             y: (parent.height - self.height) / 2;
             colorize: root.primary ? Theme.accent-fg : (root.danger ? #fca5a5 : Theme.text-primary);
-            animate width  { duration: 90ms; easing: ease-out; }
-            animate height { duration: 90ms; easing: ease-out; }
+            animate width  { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+            animate height { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
         }
 
         if root.label != "" : Text {
@@ -309,8 +309,8 @@ export component IconButton inherits Rectangle {
         ? (ta.has-hover ? Theme.danger : Theme.danger.transparentize(0.45))
         : (root.active ? Theme.border-accent : (ta.has-hover ? Theme.border-medium : Theme.border-subtle));
 
-    animate background   { duration: 130ms; easing: ease-out; }
-    animate border-color { duration: 130ms; easing: ease-out; }
+    animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
 
     Image {
         source: root.icon;
@@ -319,8 +319,8 @@ export component IconButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: root.danger ? #fca5a5 : (root.active || ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-        animate width  { duration: 100ms; easing: ease-out; }
-        animate height { duration: 100ms; easing: ease-out; }
+        animate width  { duration: Theme.animations ? 100ms : 0ms; easing: ease-out; }
+        animate height { duration: Theme.animations ? 100ms : 0ms; easing: ease-out; }
     }
 
     ta := TouchArea {
@@ -354,8 +354,8 @@ export component IslandIconButton inherits Rectangle {
             ? Theme.accent-strong
             : (root.active ? Theme.border-accent : (ta.has-hover ? Theme.border-medium : Theme.border-subtle)));
 
-    animate background   { duration: 120ms; easing: ease-out; }
-    animate border-color { duration: 120ms; easing: ease-out; }
+    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
 
     if root.label == "" : Image {
         source: root.icon;
@@ -367,8 +367,8 @@ export component IslandIconButton inherits Rectangle {
                 : (root.danger ? #fca5a5
                 : (root.active ? Theme.accent-strong
                 : (ta.has-hover ? Theme.text-primary : Theme.text-secondary)));
-        animate width  { duration: 90ms; easing: ease-out; }
-        animate height { duration: 90ms; easing: ease-out; }
+        animate width  { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
+        animate height { duration: Theme.animations ? 90ms : 0ms; easing: ease-out; }
     }
 
     if root.label != "" : Text {
@@ -407,7 +407,7 @@ export component ScrubBar inherits Rectangle {
         border-width: 1px;
         border-color: Theme.border-subtle;
         clip: true;
-        animate height { duration: 90ms; }
+        animate height { duration: Theme.animations ? 90ms : 0ms; }
 
         Rectangle {
             x: 0;
@@ -427,7 +427,7 @@ export component ScrubBar inherits Rectangle {
         background: #ffffff;
         border-width: 1px;
         border-color: Theme.accent-strong;
-        animate width { duration: 90ms; }
+        animate width { duration: Theme.animations ? 90ms : 0ms; }
     }
 
     ta := TouchArea {
@@ -476,9 +476,9 @@ export component SlideTile inherits Rectangle {
     drop-shadow-offset-y: 2px;
     clip: true;
 
-    animate background       { duration: 150ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-    animate border-color     { duration: 150ms; easing: ease-out; }
-    animate drop-shadow-blur { duration: 160ms; easing: ease-out; }
+    animate background       { duration: Theme.animations ? 150ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate border-color     { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
     VerticalLayout {
         padding: 0px;
@@ -488,7 +488,7 @@ export component SlideTile inherits Rectangle {
         Rectangle {
             height: 22px;
             background: root.active ? Theme.accent : (ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-2);
-            animate background { duration: 140ms; easing: ease-out; }
+            animate background { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;
@@ -500,7 +500,7 @@ export component SlideTile inherits Rectangle {
                     font-weight: 700;
                     vertical-alignment: center;
                     overflow: elide;
-                    animate color { duration: 140ms; easing: ease-out; }
+                    animate color { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
                 }
                 if root.active : HorizontalLayout {
                     spacing: 4px;
@@ -558,7 +558,7 @@ export component SwitchRow inherits Rectangle {
     height: root.subtitle == "" ? 42px : 52px;
     border-radius: Theme.radius-md;
     background: ta.has-hover ? Theme.bg-surface-2 : transparent;
-    animate background { duration: 140ms; easing: ease-out; }
+    animate background { duration: Theme.animations ? 140ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         padding-left: 10px;
@@ -590,8 +590,8 @@ export component SwitchRow inherits Rectangle {
             background: root.checked ? #34c759 : Theme.bg-surface-2;
             border-width: 1px;
             border-color: root.checked ? #30d158 : Theme.border-medium;
-            animate background   { duration: 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-            animate border-color { duration: 200ms; easing: ease-out; }
+            animate background   { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+            animate border-color { duration: Theme.animations ? 200ms : 0ms; easing: ease-out; }
 
             Rectangle {
                 property <length> knob-w: ta.pressed ? 24px : 20px;
@@ -604,8 +604,8 @@ export component SwitchRow inherits Rectangle {
                 drop-shadow-blur: 5px;
                 drop-shadow-color: #00000044;
                 drop-shadow-offset-y: 1px;
-                animate x     { duration: 200ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-                animate width { duration: 120ms; easing: ease-out; }
+                animate x     { duration: Theme.animations ? 200ms : 0ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                animate width { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
             }
         }
     }
@@ -633,8 +633,8 @@ export component PadTile inherits Rectangle {
         : (ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
     border-width: 1px;
     border-color: root.assigned ? Theme.border-accent : (ta.has-hover ? Theme.border-medium : Theme.border-subtle);
-    animate background   { duration: 150ms; easing: ease-out; }
-    animate border-color { duration: 150ms; easing: ease-out; }
+    animate background   { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -773,8 +773,8 @@ export component StyleGalleryCard inherits Rectangle {
         : (card-ta.has-hover ? Theme.bg-surface-2 : Theme.bg-surface-1);
     border-width: root.active ? 2px : 1px;
     border-color: root.active ? Theme.live-green : (card-ta.has-hover ? Theme.border-accent : Theme.border-subtle);
-    animate background   { duration: 160ms; easing: ease-out; }
-    animate border-color { duration: 160ms; easing: ease-out; }
+    animate background   { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 160ms : 0ms; easing: ease-out; }
 
     card-ta := TouchArea {
         mouse-cursor: pointer;
@@ -897,8 +897,8 @@ export component StyleGalleryCard inherits Rectangle {
                     background: all-ta.has-hover ? Theme.bg-surface-hover : Theme.bg-surface-0;
                     border-width: 1px;
                     border-color: all-ta.has-hover ? Theme.border-accent : Theme.border-subtle;
-                    animate background   { duration: 120ms; easing: ease-out; }
-                    animate border-color { duration: 120ms; easing: ease-out; }
+                    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+                    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
                     HorizontalLayout {
                         padding-left: 7px;
                         padding-right: 7px;
@@ -925,8 +925,8 @@ export component StyleGalleryCard inherits Rectangle {
                     border-color: tgt.active
                         ? (tgt.screen-id == 1 ? #38bdf8 : (tgt.screen-id == 2 ? #fbbf24 : Theme.accent-strong))
                         : (tgt-ta.has-hover ? Theme.border-accent : Theme.border-subtle);
-                    animate background   { duration: 130ms; easing: ease-out; }
-                    animate border-color { duration: 130ms; easing: ease-out; }
+                    animate background   { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+                    animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
                     HorizontalLayout {
                         padding-left: 7px;
                         padding-right: 7px;
@@ -970,8 +970,8 @@ export component ItemRowActionBtn inherits Rectangle {
         ? (ta.has-hover ? #ef4444aa : (root.dark-pill ? #ffffff18 : transparent))
         : (ta.has-hover ? Theme.border-medium : (root.dark-pill ? #ffffff18 : transparent));
 
-    animate background   { duration: 120ms; easing: ease-out; }
-    animate border-color { duration: 120ms; easing: ease-out; }
+    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
 
     Image {
         source: root.icon;
@@ -984,7 +984,7 @@ export component ItemRowActionBtn inherits Rectangle {
             : (root.accent
                 ? (ta.has-hover ? Theme.accent-strong : Theme.text-secondary)
                 : (ta.has-hover ? Theme.text-primary : Theme.text-muted));
-        animate colorize { duration: 120ms; easing: ease-out; }
+        animate colorize { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
     }
 
     ta := TouchArea {
@@ -1006,8 +1006,8 @@ export component ItemMoreBtn inherits Rectangle {
     border-width: 1px;
     border-color: ta.has-hover ? Theme.border-medium : (root.dark-pill ? #ffffff18 : transparent);
 
-    animate background   { duration: 120ms; easing: ease-out; }
-    animate border-color { duration: 120ms; easing: ease-out; }
+    animate background   { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 120ms : 0ms; easing: ease-out; }
 
     HorizontalLayout {
         alignment: center;
@@ -1016,19 +1016,19 @@ export component ItemMoreBtn inherits Rectangle {
             width: 3px; height: 3px; border-radius: 1.5px;
             y: (parent.height - self.height) / 2;
             background: ta.has-hover ? Theme.text-primary : Theme.text-muted;
-            animate background { duration: 120ms; }
+            animate background { duration: Theme.animations ? 120ms : 0ms; }
         }
         Rectangle {
             width: 3px; height: 3px; border-radius: 1.5px;
             y: (parent.height - self.height) / 2;
             background: ta.has-hover ? Theme.text-primary : Theme.text-muted;
-            animate background { duration: 120ms; }
+            animate background { duration: Theme.animations ? 120ms : 0ms; }
         }
         Rectangle {
             width: 3px; height: 3px; border-radius: 1.5px;
             y: (parent.height - self.height) / 2;
             background: ta.has-hover ? Theme.text-primary : Theme.text-muted;
-            animate background { duration: 120ms; }
+            animate background { duration: Theme.animations ? 120ms : 0ms; }
         }
     }
 
@@ -1058,9 +1058,9 @@ export component SupportLinkCard inherits Rectangle {
     drop-shadow-color: root.accent.transparentize(0.75);
     drop-shadow-offset-y: 2px;
 
-    animate background { duration: 130ms; easing: ease-out; }
-    animate border-color { duration: 130ms; easing: ease-out; }
-    animate drop-shadow-blur { duration: 150ms; easing: ease-out; }
+    animate background { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+    animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: Theme.animations ? 150ms : 0ms; easing: ease-out; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -1117,8 +1117,8 @@ export component SupportLinkCard inherits Rectangle {
             background: ta.has-hover ? root.accent : Theme.bg-surface-1;
             border-width: 1px;
             border-color: ta.has-hover ? root.accent : Theme.border-subtle;
-            animate background { duration: 130ms; easing: ease-out; }
-            animate border-color { duration: 130ms; easing: ease-out; }
+            animate background { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
+            animate border-color { duration: Theme.animations ? 130ms : 0ms; easing: ease-out; }
 
             HorizontalLayout {
                 alignment: center;
