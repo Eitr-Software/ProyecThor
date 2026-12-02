@@ -2115,8 +2115,14 @@ export component MainWindow inherits Window {
 
                             bg-sv := ScrollView {
                                 vertical-stretch: 1;
+                                // Viewport explícito: el hijo es un Rectangle posicionado a mano (no un layout),
+                                // así la rueda del ratón siempre conoce la altura real del contenido.
+                                viewport-width: bg-grid.width;
+                                viewport-height: bg-grid.height;
                                 // Rejilla: 1 columna en la barra lateral; varias cuando el panel va abajo (Biblia).
-                                Rectangle {
+                                bg-grid := Rectangle {
+                                    x: 0px;
+                                    y: 0px;
                                     property <length> gap: 5px;
                                     property <length> avail: bg-sv.visible-width - 4px;
                                     property <int> cols: root.content-dock-bottom ? Math.max(1, Math.floor((self.avail + self.gap) / (250px + self.gap))) : 1;
@@ -2312,7 +2318,11 @@ export component MainWindow inherits Window {
 
                             ov-sv := ScrollView {
                                 vertical-stretch: 1;
-                                Rectangle {
+                                viewport-width: ov-grid.width;
+                                viewport-height: ov-grid.height;
+                                ov-grid := Rectangle {
+                                    x: 0px;
+                                    y: 0px;
                                     property <length> gap: 6px;
                                     property <length> avail: ov-sv.visible-width - 4px;
                                     property <int> cols: root.content-dock-bottom ? Math.max(1, Math.floor((self.avail + self.gap) / (260px + self.gap))) : 1;

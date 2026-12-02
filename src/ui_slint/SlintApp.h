@@ -823,6 +823,7 @@ private:
     SlintVideoPlayer m_HoverPlayer;
     bool             m_HoverVideoActive = false;
     std::string      m_HoverVideoPath;
+    slint::Timer     m_HoverPreviewTimer; // debounce: no arrancar mpv al pasar por filas mientras se hace scroll
     std::string      m_CurrentBgPath;
     bool             m_HasStaticImage = false;
     bool             m_HasVideoBg     = false;

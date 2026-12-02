@@ -938,16 +938,18 @@ void SlintApp::BindCallbacks() {
         }
     });
     m_Main->on_dock_bg_hovered([this](int idx) {
-        if (idx < 0 || idx >= static_cast<int>(m_BgDockEntries.size())) {
+        m_HoverPreviewTimer.stop();
+        if (idx < 0 || idx >= static_cast<int>(m_BgDockEntries.size()) || !m_BgDockEntries[idx].isVideo) {
             StopHoverVideoPreview();
             return;
         }
-        const auto& entry = m_BgDockEntries[idx];
-        if (entry.isVideo) {
-            StartHoverVideoPreview(entry.path);
-        } else {
-            StopHoverVideoPreview();
-        }
+        // Debounce: al hacer scroll con la rueda el hover salta de fila en fila;
+        // arrancar/parar mpv en cada una bloquea el hilo de UI y entrecorta el scroll.
+        std::string path = m_BgDockEntries[idx].path;
+        if (m_HoverVideoActive && m_HoverVideoPath == path) return;
+        if (m_HoverVideoActive) StopHoverVideoPreview(); // no mostrar frames del vídeo anterior en otra fila
+        m_HoverPreviewTimer.start(slint::TimerMode::SingleShot, std::chrono::milliseconds(250),
+            [this, path]() { StartHoverVideoPreview(path); });
     });
     m_Main->on_project_selected_media([this]() { ProjectSelectedMedia(); });
     m_Main->on_add_selected_to_video_queue([this]() { AddSelectedToVideoQueue(); });
@@ -4221,6 +4223,7 @@ void SlintApp::StartHoverVideoPreview(const std::string& path) {
 }
 
 void SlintApp::StopHoverVideoPreview() {
+    m_HoverPreviewTimer.stop();
     if (m_HoverVideoActive) {
         m_HoverPlayer.Stop();
         m_HoverVideoActive = false;
